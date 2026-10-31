@@ -7,6 +7,8 @@ Keep README and PLAN up to date with every change that players or balance would 
 
 ## Commands
 
+- Node 24 (`.nvmrc`, same as CI). Distro Node builds may lack TypeScript stripping
+  (`ERR_NO_TYPESCRIPT`, every test fails): use nvm's Node, e.g. `nvm use`.
 - `npm install`, then `npm run dev` (Vite) to play at http://localhost:5173
 - `npm run typecheck` (three tsconfigs: app, sim, node tools)
 - `npm test` (node:test, no browser; must stay green)

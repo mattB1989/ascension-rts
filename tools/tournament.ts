@@ -6,7 +6,8 @@
 // GDP share.
 //
 //   node --experimental-strip-types --no-warnings tools/tournament.ts [games] [size] [years] [difficulty] [biomes] [jobs]
-//   (env SPREAD=1: a new map every game; PLAY_ON=1: keep playing after a win, to time the ages)
+//   (env SPREAD=1: a new map every game; PLAY_ON=1: keep playing after a win, to time the ages;
+//   CACHE=dir: save each game's result there and reuse saved ones, so a stopped run can resume)
 //   e.g. tools/tournament.ts 8 256 30 normal temperate,arid,lakeland 2
 //
 // Each game runs in its own child process (`jobs` at a time). One game alone:
@@ -14,6 +15,8 @@
 
 import { nextAge } from '../src/sim/city/ages.ts';
 import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newBot, PERSONALITIES, type Difficulty, type Personality } from '../src/ai/cityBot.ts';
 import { sumTiers } from '../src/data/goods.ts';
@@ -160,11 +163,16 @@ if (argv[0] === '--game') {
     const m = spread ? i : Math.floor(i / 4);
     return [String(100 + m), String(size), String(years), difficulty, biomes[m % biomes.length]!, String(i % 4)];
   });
+  const cache = process.env.CACHE;
+  if (cache) mkdirSync(cache, { recursive: true });
   const results: GameResult[] = [];
   const started = performance.now();
   const worker = async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
-      const r = await runChild(job);
+      // CACHE=dir: keep each game's result there, and reuse it (a crashed or stopped run picks up where it was).
+      const file = cache && join(cache, `${job.join('-')}.json`);
+      const r = file && existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as GameResult) : await runChild(job);
+      if (file) writeFileSync(file, JSON.stringify(r));
       results.push(r);
       console.log(`game ${results.length}/${games}: seed ${r.seed} ${r.biome} → ${PERSONALITIES[r.winner!].name} (${r.how}, ${r.year})`);
     }

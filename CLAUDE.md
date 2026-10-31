@@ -37,8 +37,11 @@ Keep README and PLAN up to date with every change that players or balance would 
 
 12 maps × 70 years: Digital ~1966, Nano ~1983 (all games), Space in 9 of 12 (~1993).
 Economic, federation and domination wins need the Space Age (`VICTORY.minAge = 3`).
-Open items: Expansionists win least (1 in 12) and Warlords most (6 in 12); Space came earlier
-than the ~2005 aim; early conquests can end a game before the late ages.
+Strategies over 24 maps: Traders 6, Builders 6, Expansionists 5, Warlords 7 wins (within noise;
+PLAN.md §4 has the analysis and the two rejected tweaks). Expansionists hold the fewest regions.
+Open items: Space came earlier than the ~2005 aim; early conquests can end a game before the late ages.
+- Tournament runs take ~0.4 GB per job and ~20 min per full 70-year game; use `CACHE=dir` so a
+  stopped run resumes, and judge balance changes on 24+ games (±2 wins of noise per strategy).
 
 ## Git
 

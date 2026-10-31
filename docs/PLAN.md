@@ -138,7 +138,23 @@ wells while plants starved (freight from producers), AI power planning (dams, wi
 and towers left empty by smoke next door (AI keeps industry and homes apart). Result over 12
 maps × 70 years (normal): Digital first reached ~1966, Nano in every game (~1983), Space in 9
 of 12 (first ~1993, range 1975–2015); the three that miss end in an early conquest or reach
-2020 short of scientists. Next balance item: Expansionists win least (1 in 12), Warlords most (6).
+2020 short of scientists.
+
+Strategy balance, 24 maps × 70 years (normal, `SPREAD=1`): Traders 6 wins, Builders 6,
+Expansionists 5, Warlords 7; GDP share 22 / 26 / 19 / 23%. The earlier "Expansionists 1 in 12,
+Warlords 6" was mostly noise: with 24 games one strategy's wins vary by about ±2 by chance,
+and every AI change reshuffles who attacks whom. Two attempts made it worse and were not kept
+(branch `balance-experiments`): Expansionists that guard harder, expand on less cash and buy
+city-states readily (their share rose to 25%, regions 2.1 → 3.0, but Traders and Warlords took
+8 wins each and Builders fell to 2); and the same plus Warlords that raid city-states later and
+less (Warlords were eliminated in 13 of 24, Builders won 10). Mechanisms seen in traced games:
+Expansionists hold the fewest regions because expansion needs ₡4,000 in hand and their
+treasury rarely has it, and they field the smallest army, so rivals (who attack the nearest
+nation they outgun) pick them first; attacks on a defended seat usually cost the attacker its
+army, and a third nation then eats the attacker; Warlords snowball on city-state spoils
+(₡15k → ₡143k in four years in one game). Next: compare variants with the default mode (each
+map played four times, every strategy in every seat) to cut seat noise, and judge by GDP
+share and regions as well as wins.
 
 ---
 

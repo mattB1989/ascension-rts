@@ -152,9 +152,15 @@ Expansionists hold the fewest regions because expansion needs ₡4,000 in hand a
 treasury rarely has it, and they field the smallest army, so rivals (who attack the nearest
 nation they outgun) pick them first; attacks on a defended seat usually cost the attacker its
 army, and a third nation then eats the attacker; Warlords snowball on city-state spoils
-(₡15k → ₡143k in four years in one game). Next: compare variants with the default mode (each
-map played four times, every strategy in every seat) to cut seat noise, and judge by GDP
-share and regions as well as wins.
+(₡15k → ₡143k in four years in one game).
+
+Rotation mode (12 maps × 4 seatings = 48 games, every strategy in every seat) settles it:
+Traders 11, Builders 12, Expansionists 12, Warlords 13 wins; GDP share 21 / 26 / 21 / 21%;
+regions 2.5 / 2.8 / 2.7 / 2.6. Seat and map decide far more than strategy, and nothing needs
+fixing. Letting Expansionists expand with ₡2,800 instead of ₡4,000 (branch
+`expansionist-land`) moved them 12 → 13 wins and regions 2.7 → 2.8, within noise, while they
+were eliminated more often (12 → 17); not kept. Judge future balance changes the same way
+(48 rotation games, `CACHE=dir`, ~2.5 h on 10 processes).
 
 ---
 

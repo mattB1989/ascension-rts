@@ -15,10 +15,11 @@ Keep README and PLAN up to date with every change that players or balance would 
 - `npm run docs` regenerates `docs/TECH_TREE.md` from the data; a test fails if it is stale,
   so run it after changing anything in `src/data/`
 - Balance: `node --experimental-strip-types --no-warnings tools/tournament.ts [games] [size] [years] [difficulty] [biomes] [jobs]`
-  - `jobs` = games run in parallel (one process each): use the number of cores, e.g. `$(nproc)`
+  - `jobs` = games run in parallel (one process each, up to ~0.5 GB each); default half the cores,
+    capped by free memory. Using every core on a busy machine has run out of memory.
   - `SPREAD=1` a new map every game (else each map is played 4 times, every strategy in every seat)
   - `PLAY_ON=1` keep playing after a win (to time the ages)
-  - e.g. `SPREAD=1 node --experimental-strip-types --no-warnings tools/tournament.ts 24 256 70 normal temperate,arid,lakeland,alpine $(nproc)`
+  - e.g. `SPREAD=1 node --experimental-strip-types --no-warnings tools/tournament.ts 24 256 70 normal temperate,arid,lakeland,alpine`
 - `tools/headless.ts` one AI-only game with stats; `tools/play.ts` play a nation from the CLI
 - URL options for watching AI play: `?mode=city&spectate=1&fog=0&seed=7`
 

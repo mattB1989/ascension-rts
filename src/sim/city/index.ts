@@ -278,7 +278,11 @@ export function createCity(opts: CityOptions): World {
   const scenario = scenarioById(opts.scenario);
   if (scenario) applyScenario(world, scenario);
   if (opts.spectate) {
-    world.city!.bots.push(newBot(0, Infinity, true, opts.difficulty ?? 'normal'));
+    // The watched nation plays a character the rivals don't have yet (all four with three rivals).
+    const bot = newBot(0, Infinity, true, opts.difficulty ?? 'normal');
+    const taken = world.city!.bots.map((b) => b.personality);
+    bot.personality = (['builder', 'trader', 'expansionist', 'warlike'] as const).find((t) => !taken.includes(t)) ?? 'builder';
+    world.city!.bots.push(bot);
     world.players[0]!.name = 'Blue League';
   }
   // How it began, and every order since: enough to replay the game (the sim is deterministic).

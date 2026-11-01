@@ -43,12 +43,17 @@ export class Game {
     return e;
   }
 
-  /** Advance by real elapsed time. Returns the interpolation factor for rendering. */
-  update(frameDt: number): number {
+  /**
+   * Advance by real elapsed time. Returns the interpolation factor for rendering.
+   * At most `budgetMs` of simulation per frame: when a big late-game world can't keep up with the
+   * speed asked for, it runs as fast as it can and the screen stays smooth.
+   */
+  update(frameDt: number, budgetMs = 14): number {
     if (this.paused) return 1;
     this.acc += Math.min(frameDt, 0.25) * this.timeScale;
     let steps = 0;
-    while (this.acc >= DT && steps < 8) {
+    const start = performance.now();
+    while (this.acc >= DT && steps < 16 && (steps === 0 || performance.now() - start < budgetMs)) {
       let cmds = this.pending;
       this.pending = [];
       if (this.replay) {
@@ -68,7 +73,7 @@ export class Game {
       this.acc -= DT;
       steps++;
     }
-    if (steps === 8) this.acc = 0; // too far behind (tab was in background): drop the backlog
+    if (this.acc >= DT) this.acc = 0; // too far behind (slow frame, or the tab was in the background): drop the backlog
     return this.acc / DT;
   }
 }

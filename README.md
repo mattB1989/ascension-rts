@@ -140,7 +140,8 @@ original **Twin Shores** skirmish.
 army on land, sea and air, transports, walls, gates, garrisoned towers, victory.
 
 URL options: `?mode=city&size=512&biome=temperate&seed=7` starts a nation directly (add
-`&spectate=1&fog=0` to watch AI nations play every seat, `&victory=0` for a sandbox);
+`&spectate=1&fog=0` to watch AI nations play every seat, each with a different strategy shown in the
+history graphs; `&victory=0` for a sandbox);
 `?mode=skirmish` or `?mode=sandbox` (two armies) the RTS; `?load=auto` continues; `?replay=replay` replays; `?mode=city&scenario=boomtown` starts a scenario; `?fog=0`
 turns the fog of war off. `node --experimental-strip-types tools/headless.ts 7 256 temperate normal 30`
 plays an AI-only game in Node and prints how every nation does (the balance harness).
@@ -160,7 +161,7 @@ Next: more polish (graphics, post-game report), barges and pipelines. See [docs/
 | Build | Select engineers, pick a building in the command card, click to place (Shift for several) | Pick a building, tap to position, then ✓ |
 | Camera | WASD/arrows/screen edge, right drag, wheel zoom, Q/E or middle drag rotate | One finger pans, two fingers pan/pinch/twist |
 | Combat | F attack-move, G eject garrison | ➤ Attack button, then tap |
-| Economy game | R road, B bulldozer, drag to draw; click a building in the palette then the map (Shift: keep placing); Space pause, 1–4 speed | Pick a tool, tap start and end (or the spot), then ✓ |
+| Economy game | R road, B bulldozer, drag to draw; click a building in the palette then the map (Shift: keep placing); Space pause, 1–5 speed (up to 16×) | Pick a tool, tap start and end (or the spot), then ✓ |
 | Other | `.` next idle engineer, Ctrl+1..9 / 1..9 groups, Ctrl+A army, X stop, Space centre, H home | Idle button in the top bar, buttons at the bottom right |
 
 ## Develop

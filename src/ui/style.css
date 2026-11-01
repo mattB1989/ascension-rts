@@ -1362,6 +1362,8 @@ table.age-req .bar { width: 100%; }
 .city-panel { z-index: 6; background: rgba(16, 21, 28, 0.96) !important; }
 @media (max-width: 700px) and (orientation: portrait) {
   .topbar { gap: 6px; }
+  /* Room for pause, 1×, 8× and 16× next to the resources; 2× and 4× stay on keys 2 and 3. */
+  .btn.speed.x2, .btn.speed.x4 { display: none; }
   .res-age { display: none; }
   .city-res small { display: none; }
   .top-actions {

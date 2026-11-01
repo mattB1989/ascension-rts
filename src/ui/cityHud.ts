@@ -48,7 +48,7 @@ function esc(s: string): string {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const SPEEDS = [1, 2, 4, 8];
+const SPEEDS = [1, 2, 4, 8, 16];
 const NEED_LABEL: Record<string, string> = {
   food: '🍞 Food', water: '💧 Water', goods: '📦 Goods', power: '⚡ Power', police: '🚓 Police', health: '🏥 Health', school: '🎓 School',
   electronics: '💾 Electronics', data: '📡 Data', pharma: '💊 Pharma', university: '🏛 University',
@@ -134,7 +134,7 @@ export class CityHud {
     this.speedBtns.push(pause);
     speed.append(pause);
     for (const s of SPEEDS) {
-      const b = this.btn(`${s}×`, `Game speed ${s}× (${SPEEDS.indexOf(s) + 1})`, () => this.setSpeed(s), 'btn speed');
+      const b = this.btn(`${s}×`, `Game speed ${s}× (${SPEEDS.indexOf(s) + 1})`, () => this.setSpeed(s), `btn speed x${s}`);
       this.speedBtns.push(b);
       speed.append(b);
     }
@@ -227,7 +227,7 @@ export class CityHud {
       this.setSpeed(0);
       return true;
     }
-    const d = /^Digit([1-4])$/.exec(e.code);
+    const d = /^Digit([1-5])$/.exec(e.code);
     if (d) {
       this.setSpeed(SPEEDS[Number(d[1]) - 1]!);
       return true;
@@ -1046,7 +1046,11 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
       who.map((p) => ({ name: p.name, color: '#' + p.color.toString(16).padStart(6, '0'), values: w.city!.players[p.id]!.history.map((h) => h[key]) }));
     const years = w.city!.players[this.game.humanPlayer]!.history.map((h) => h.year);
     if (years.length < 2) return `<h3>History</h3><p class="muted">Graphs of population and GDP appear after two game years.</p>`;
-    const legend = `<div class="chart-legend">${who.map((p) => `<span style="--c:#${p.color.toString(16).padStart(6, '0')}">${esc(p.name)}</span>`).join('')}</div>`;
+    const persona = (id: number) => {
+      const t = w.city!.bots.find((b) => b.player === id && b.nation)?.personality;
+      return t ? ` <span class="muted">${esc(PERSONALITIES[t].name)}</span>` : '';
+    };
+    const legend = `<div class="chart-legend">${who.map((p) => `<span style="--c:#${p.color.toString(16).padStart(6, '0')}">${esc(p.name)}${persona(p.id)}</span>`).join('')}</div>`;
     return `<h3>History</h3>${legend}<div class="muted">Population</div>${lineChart(series('population'), years)}<div class="muted">GDP per year</div>${lineChart(series('gdp'), years)}`;
   }
 
@@ -1226,6 +1230,6 @@ const CITY_HELP = `
     <li><b>Win</b> by the economy, by federation, by the Space Elevator or by conquest (progress in 🔬).</li>
   </ol>
   <p class="muted">Click a building to see what it needs. 📦 shows goods made and used, ₡ the budget, taxes and
-  history. <b>Space</b> pauses, <b>1–4</b> set the speed, <b>B</b> bulldozes. Power and water reach buildings
+  history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes. Power and water reach buildings
   along the roads. Sound and music: ☰.</p>
 `;

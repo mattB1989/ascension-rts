@@ -13,6 +13,7 @@
 import { sumTiers, YEAR_SECONDS } from '../../data/goods.ts';
 import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
+import { fsin, HALF_PI, TAU } from '../fmath.ts';
 import { meltdownFactor } from './policies.ts';
 
 export const ENERGY = {
@@ -49,8 +50,8 @@ export function weather(world: World): Weather {
 export function sunlight(world: World): number {
   const w = weather(world);
   const t = world.time;
-  const day = Math.max(0, Math.sin((2 * Math.PI * t) / ENERGY.daySeconds));
-  const season = 0.55 + 0.45 * Math.sin((2 * Math.PI * (t % YEAR_SECONDS)) / YEAR_SECONDS - Math.PI / 2 + Math.PI);
+  const day = Math.max(0, fsin((TAU * t) / ENERGY.daySeconds));
+  const season = 0.55 + 0.45 * fsin((TAU * (t % YEAR_SECONDS)) / YEAR_SECONDS + HALF_PI);
   const lull = t < w.lullUntil ? 0.25 : 1;
   return day * season * (1 - 0.7 * w.cloud) * lull;
 }

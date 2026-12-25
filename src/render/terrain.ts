@@ -16,22 +16,22 @@ const TERRAIN_COLORS: Record<TerrainId, [number, number]> = {
   [Terrain.Deep]: [0x1f3a4d, 0x274656],
   [Terrain.Shallow]: [0x4c8a7f, 0x83a985],
   [Terrain.Beach]: [0xd6c493, 0xe2d3a6],
-  [Terrain.Grass]: [0x67913f, 0x8aab55],
-  [Terrain.Forest]: [0x456d2c, 0x557f35],
-  [Terrain.Rock]: [0x7f796f, 0x968f84],
+  [Terrain.Grass]: [0x54793a, 0x7c9850],
+  [Terrain.Forest]: [0x3f5f2b, 0x4d7033],
+  [Terrain.Rock]: [0x65635f, 0x7d7a75],
   [Terrain.Bridge]: [0x4c8a7f, 0x83a985], // seabed under the deck
   [Terrain.Sand]: [0xd4b77c, 0xe0c891],
-  [Terrain.Fertile]: [0x7fa83f, 0x95b84a],
+  [Terrain.Fertile]: [0x5f8a2c, 0x779c36],
   [Terrain.Snow]: [0xe8edf0, 0xf6f8fa],
 };
 
 /** Deposits tint the ground so they can be spotted from afar. */
 const DEPOSIT_TINT: Record<number, [number, number]> = {
-  [Deposit.Ore]: [0xa0553a, 0.55],
-  [Deposit.Stone]: [0xbdb8ae, 0.6],
-  [Deposit.Oil]: [0x2a2622, 0.55],
-  [Deposit.Rare]: [0x4fb88a, 0.55],
-  [Deposit.Uranium]: [0xa8d040, 0.5],
+  [Deposit.Ore]: [0x9c4526, 0.8],
+  [Deposit.Stone]: [0xe2d8bd, 0.9],
+  [Deposit.Oil]: [0x3a2f22, 0.7],
+  [Deposit.Rare]: [0x3f9c80, 0.7],
+  [Deposit.Uranium]: [0xb4b83a, 0.7],
 };
 
 export const BORDER_DEPTH = -3.6;
@@ -51,13 +51,15 @@ interface Chunk {
   /** Per tree spot: its canopy mesh and index there (the trunk shares the spot's index). */
   treeSlots: Array<[THREE.InstancedMesh, number]>;
   trunks: THREE.InstancedMesh | null;
+  /** Rocks, ore and crystals: position, mesh and index there (cleared like the trees). */
+  scatter: Array<[number, number, THREE.InstancedMesh, number]>;
 }
 
 const sharedMaterials = {
   ground: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
-  rock: new THREE.MeshStandardMaterial({ color: 0x8a8378, flatShading: true, roughness: 0.95 }),
-  ore: new THREE.MeshStandardMaterial({ color: 0x9a4a32, flatShading: true, roughness: 0.8, metalness: 0.2 }),
-  stone: new THREE.MeshStandardMaterial({ color: 0xc9c4ba, flatShading: true, roughness: 0.9 }),
+  rock: new THREE.MeshStandardMaterial({ color: 0x73706a, flatShading: true, roughness: 0.95 }),
+  ore: new THREE.MeshStandardMaterial({ color: 0xa8482a, flatShading: true, roughness: 0.55, metalness: 0.35 }),
+  stone: new THREE.MeshStandardMaterial({ color: 0xece2c8, flatShading: true, roughness: 0.9 }),
   oil: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, metalness: 0.3 }),
   rare: new THREE.MeshStandardMaterial({ color: 0x3fae7e, flatShading: true, roughness: 0.5, metalness: 0.4 }),
   uranium: new THREE.MeshStandardMaterial({ color: 0x9cc83a, flatShading: true, roughness: 0.6, emissive: 0x3a5a10, emissiveIntensity: 0.5 }),
@@ -85,8 +87,40 @@ function lumpy(r: number, amount: number, seed: number): THREE.BufferGeometry {
   return g;
 }
 
+/** A block with knocked-about corners. */
+function lumpyBox(w: number, h: number, d: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const k = (p.getX(i) > 0 ? 1 : 0) + (p.getY(i) > 0 ? 2 : 0) + (p.getZ(i) > 0 ? 4 : 0);
+    p.setXYZ(i, p.getX(i) * (0.78 + hash2(3, k, 1) * 0.35), p.getY(i) * (0.8 + hash2(3, k, 2) * 0.4) + h * 0.3, p.getZ(i) * (0.78 + hash2(3, k, 3) * 0.35));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Five leaning six-sided crystals, merged. */
+function crystals(): THREE.BufferGeometry {
+  const pos: number[] = [];
+  for (let k = 0; k < 5; k++) {
+    const len = 0.45 + hash2(5, k, 1) * 0.5;
+    const g = new THREE.CylinderGeometry(0.02, 0.1, len, 6, 1, true).toNonIndexed();
+    g.translate(0, len / 2, 0).rotateZ(k ? 0.35 + hash2(5, k, 2) * 0.35 : 0).rotateY(k * 1.4);
+    pos.push(...(g.getAttribute('position').array as Float32Array));
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.computeVertexNormals();
+  return out;
+}
+
 const rockGeo = lumpy(0.6, 0.42, 1);
 const lumpGeo = lumpy(0.28, 0.5, 2);
+/** Quarry stone: squarish, bedded blocks, unlike the round grey boulders of the mountains. */
+const slabGeo = lumpyBox(0.62, 0.34, 0.46);
+/** Rare earths and uranium: a sheaf of crystals. */
+const crystalGeo = crystals();
 const poolGeo = new THREE.CircleGeometry(0.42, 8).rotateX(-Math.PI / 2);
 
 export class TerrainView {
@@ -127,6 +161,7 @@ export class TerrainView {
     const n = map.width * map.height;
     const rgb = new Uint8Array(n * 4);
     const kind = new Uint8Array(n * 4);
+    const extra = new Uint8Array(n * 4);
     const c = new THREE.Color();
     for (let i = 0; i < n; i++) {
       c.setRGB(this.colors[i * 3]!, this.colors[i * 3 + 1]!, this.colors[i * 3 + 2]!);
@@ -145,6 +180,10 @@ export class TerrainView {
         : t === Terrain.Snow ? [0, 60, 255, 0]
         : [0, 0, 255, 20];
       kind.set(wts, i * 4);
+      // What the shader draws specially: farmland, streams, mineral deposits, oil seeps.
+      const dep = map.deposit[i]!;
+      if (dep && dep !== Deposit.Oil) kind.set([0, 255, 0, 60], i * 4);
+      extra.set([t === Terrain.Fertile && !dep ? 255 : 0, t === Terrain.Shallow || t === Terrain.Deep ? 255 : 0, dep && dep !== Deposit.Oil ? 255 : 0, dep === Deposit.Oil ? 255 : 0], i * 4);
     }
     const tex = (data: Uint8Array, srgb: boolean) => {
       const tx = new THREE.DataTexture(data, map.width, map.height, THREE.RGBAFormat);
@@ -155,7 +194,7 @@ export class TerrainView {
       tx.needsUpdate = true;
       return tx;
     };
-    applyGroundDetail(sharedMaterials.ground, tex(rgb, true), tex(kind, false), map.width, map.height);
+    applyGroundDetail(sharedMaterials.ground, tex(rgb, true), tex(kind, false), tex(extra, false), map.width, map.height);
   }
 
   private tileColors(map: GameMap): Float32Array {
@@ -172,6 +211,11 @@ export class TerrainView {
         const nz = fbm(map.seed + 9, tx * 0.07, ty * 0.07, 3);
         c.setHex(ca).lerp(tmp.setHex(cb), Math.min(1, Math.max(0, (nz - 0.3) * 2.5)));
         const d = map.deposit[i]!;
+        // Lusher and drier stretches of grass, larger than the light and dark mottling.
+        if (t === Terrain.Grass) {
+          const dry = fbm(map.seed + 13, tx * 0.022, ty * 0.022, 2);
+          c.lerp(tmp.setHex(dry > 0.5 ? 0xa39a55 : 0x3f7034), Math.min(0.45, Math.abs(dry - 0.5) * 2.2));
+        }
         if (d) c.lerp(tmp.setHex(DEPOSIT_TINT[d]![0]), DEPOSIT_TINT[d]![1]);
         // Height tint: higher ground slightly lighter, deep water darker.
         const e = map.elev[i]!;
@@ -206,7 +250,7 @@ export class TerrainView {
     }
     this.group.add(lod);
     const props = new THREE.Group();
-    const chunk: Chunk = { x0, y0, size, cx, cz, lod, props, treeSpots: [], treeSlots: [], trunks: null };
+    const chunk: Chunk = { x0, y0, size, cx, cz, lod, props, treeSpots: [], treeSlots: [], trunks: null, scatter: [] };
     this.buildTrees(chunk);
     this.buildScatter(chunk);
     this.group.add(props);
@@ -339,9 +383,10 @@ export class TerrainView {
     g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x3b3328, roughness: 1, side: THREE.DoubleSide })));
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(w * 6, h * 6).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x0f151c, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0x1d3547, roughness: 1 }),
     );
     floor.position.set(w / 2, BORDER_DEPTH, h / 2);
+    floor.userData.noFow = true;
     g.add(floor);
     return g;
   }
@@ -453,9 +498,10 @@ export class TerrainView {
         const r = hash2(map.seed + 41, tx, ty);
         if (map.terrain[i] === Terrain.Rock && r < 0.45) kinds.rock!.push([tx + 0.5, ty + 0.5, r]);
         const d = map.deposit[i];
-        if (d === Deposit.Ore && r < 0.5) kinds.ore!.push([tx + 0.3 + r * 0.4, ty + 0.5, r]);
-        if (d === Deposit.Stone && r < 0.45) kinds.stone!.push([tx + 0.5, ty + 0.3 + r * 0.4, r]);
-        if (d === Deposit.Oil && r < 0.22) kinds.oil!.push([tx + 0.5, ty + 0.5, r]);
+        if (d === Deposit.Ore && r < 0.6) kinds.ore!.push([tx + 0.3 + r * 0.4, ty + 0.5, r]);
+        if (d === Deposit.Stone && r < 0.6) kinds.stone!.push([tx + 0.5, ty + 0.3 + r * 0.4, r]);
+        // On land the ground itself shows the seep.
+        if (d === Deposit.Oil && r < 0.22 && (map.terrain[i] === Terrain.Shallow || map.terrain[i] === Terrain.Deep)) kinds.oil!.push([tx + 0.5, ty + 0.5, r]);
         if (d === Deposit.Rare && r < 0.45) kinds.rare!.push([tx + 0.4 + r * 0.3, ty + 0.5, r]);
         if (d === Deposit.Uranium && r < 0.4) kinds.uranium!.push([tx + 0.5, ty + 0.4 + r * 0.3, r]);
       }
@@ -465,32 +511,34 @@ export class TerrainView {
     const e = new THREE.Euler();
     const v = new THREE.Vector3();
     const sc = new THREE.Vector3();
-    const make = (spots: Array<[number, number, number]>, geo: THREE.BufferGeometry, mat: THREE.Material, scale: number, flat = false) => {
+    const make = (spots: Array<[number, number, number]>, geo: THREE.BufferGeometry, mat: THREE.Material, scale: number, lie: 'tumbled' | 'upright' | 'flat' = 'tumbled') => {
       if (!spots.length) return;
+      const flat = lie === 'flat';
       const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
       mesh.castShadow = !flat;
       mesh.receiveShadow = true;
       spots.forEach(([x, y, r], i) => {
         const s = scale * (0.7 + r * 1.6);
-        q.setFromEuler(flat ? e.set(0, r * 7, 0) : e.set(r * 3, r * 7, r * 5));
+        q.setFromEuler(lie === 'tumbled' ? e.set(r * 3, r * 7, r * 5) : e.set(0, r * 40, 0));
         const water = map.terrain[Math.floor(y) * map.width + Math.floor(x)] === Terrain.Shallow || map.terrain[Math.floor(y) * map.width + Math.floor(x)] === Terrain.Deep;
         v.set(x, water ? 0.02 : groundHeight(map, x, y) + (flat ? 0.04 : 0), y);
         sc.set(s, flat ? 1 : s * 0.8, s);
         m.compose(v, q, sc);
         mesh.setMatrixAt(i, m);
+        chunk.scatter.push([x, y, mesh, i]);
       });
       mesh.computeBoundingSphere();
       chunk.props.add(mesh);
     };
     make(kinds.rock!, rockGeo, sharedMaterials.rock, 1);
-    make(kinds.ore!, lumpGeo, sharedMaterials.ore, 1);
-    make(kinds.stone!, lumpGeo, sharedMaterials.stone, 1.1);
-    make(kinds.oil!, poolGeo, sharedMaterials.oil, 1, true);
-    make(kinds.rare!, lumpGeo, sharedMaterials.rare, 0.9);
-    make(kinds.uranium!, lumpGeo, sharedMaterials.uranium, 0.8);
+    make(kinds.ore!, lumpGeo, sharedMaterials.ore, 1.35);
+    make(kinds.stone!, slabGeo, sharedMaterials.stone, 1.05, 'upright');
+    make(kinds.oil!, poolGeo, sharedMaterials.oil, 1, 'flat');
+    make(kinds.rare!, crystalGeo, sharedMaterials.rare, 1.3, 'upright');
+    make(kinds.uranium!, crystalGeo, sharedMaterials.uranium, 1.2, 'upright');
   }
 
-  /** Remove trees standing inside a footprint (a building or road was placed there). */
+  /** Remove trees, rocks and ore standing inside a footprint (a building or road was placed there). */
   clearTrees(tx: number, ty: number, w: number, h: number): void {
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const c of this.chunks) {
@@ -507,6 +555,11 @@ export class TerrainView {
           }
         }
       });
+      for (const [x, y, mesh, idx] of c.scatter) {
+        if (x < tx - 0.2 || x >= tx + w + 0.2 || y < ty - 0.2 || y >= ty + h + 0.2) continue;
+        mesh.setMatrixAt(idx, zero);
+        changed.add(mesh);
+      }
       for (const m of changed) m.instanceMatrix.needsUpdate = true;
     }
   }

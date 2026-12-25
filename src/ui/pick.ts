@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import type { GameRenderer } from '../render/renderer.ts';
-import { DEPOSIT_NAMES, TERRAIN_NAMES, type TerrainId } from '../sim/map.ts';
+import { Deposit, DEPOSIT_NAMES, Terrain, TERRAIN_NAMES, type TerrainId } from '../sim/map.ts';
 import { HOUSE_LEVELS } from '../data/city.ts';
 import type { Building, ResourceState, Unit, World } from '../sim/world.ts';
 
@@ -107,6 +107,9 @@ export class Picker {
   }
 }
 
+/** What each deposit is for. */
+const DEPOSIT_USE: Record<number, string> = { [Deposit.Ore]: 'Iron Mine goes here', [Deposit.Oil]: 'Oil Well goes here', [Deposit.Stone]: 'Quarry goes here', [Deposit.Rare]: 'Rare-Earth Mine goes here', [Deposit.Uranium]: 'Uranium Mine goes here' };
+
 /** Short name for anything that can be hovered or inspected. */
 export function hitName(world: World, hit: Hit, viewer: number): { title: string; sub: string } | null {
   switch (hit.kind) {
@@ -137,7 +140,9 @@ export function hitName(world: World, hit: Hit, viewer: number): { title: string
         const reg = world.map.regions[world.map.region[i]! - 1];
         const dep = world.map.deposit[i]!;
         const what = dep ? `${DEPOSIT_NAMES[dep as 1]} deposit` : TERRAIN_NAMES[hit.terrain];
-        return { title: what, sub: reg ? reg.name : '' };
+        const sea = hit.terrain === Terrain.Shallow || hit.terrain === Terrain.Deep;
+        const use = (sea ? '' : DEPOSIT_USE[dep]) ?? (hit.terrain === Terrain.Rock ? 'Mountain: nothing can be built here' : '');
+        return { title: what, sub: [use, reg?.name].filter(Boolean).join(' · ') };
       }
       const sub: Record<number, string> = {
         0: 'Ships only', 1: 'Ships only', 2: '', 3: '', 4: 'Infantry only, slow going', 5: 'Impassable', 6: 'Land units cross, ships pass under',

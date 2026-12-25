@@ -979,7 +979,7 @@ export class InputController {
       // Own units/buildings are selected by left click; the cursor shows the right-click verb otherwise.
       cursor = verb && !(selectable && verb === 'move') ? verb : selectable ? 'select' : 'default';
       if (hit.kind !== 'ground') label = hitName(this.game.world, hit, this.game.humanPlayer);
-      else if (hit.explored && hit.terrain !== Terrain.Grass && hit.terrain !== Terrain.Beach) label = hitName(this.game.world, hit, this.game.humanPlayer);
+      else if (hit.explored && ((hit.terrain !== Terrain.Grass && hit.terrain !== Terrain.Beach) || this.game.world.map.deposit[Math.floor(hit.y) * this.game.world.map.width + Math.floor(hit.x)])) label = hitName(this.game.world, hit, this.game.humanPlayer);
     }
     const css = cursorCss(cursor);
     if (css !== this.lastCursor) {

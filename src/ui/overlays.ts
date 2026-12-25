@@ -1,13 +1,14 @@
 // Ground overlays for the economy game: what reaches where. Each returns one
 // RGBA texel per tile (alpha 0 = leave the ground alone).
 
-import type { BuildingTypeId } from '../data/buildings.ts';
-import type { ServiceKind } from '../data/types.ts';
+import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
+import type { BuildingDef, ServiceKind } from '../data/types.ts';
+import { cityPlacementProblem, landYield } from '../sim/city/place.ts';
 import { searchRoads } from '../sim/city/roads.ts';
-import { Terrain } from '../sim/map.ts';
+import { Deposit, Terrain } from '../sim/map.ts';
 import type { World } from '../sim/world.ts';
 
-export type OverlayKind = 'land' | 'roads' | 'water' | 'power' | 'market' | 'police' | 'health' | 'school' | 'data' | 'university' | 'happiness' | 'pollution';
+export type OverlayKind = 'land' | 'roads' | 'water' | 'power' | 'market' | 'police' | 'health' | 'school' | 'data' | 'university' | 'happiness' | 'pollution' | 'site';
 
 export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; legend: string }> = [
   { id: 'land', icon: '🌾', name: 'Land', legend: 'Green: fertile farmland. Brown: ore, grey: stone, black: oil, teal: rare earths, yellow-green: uranium deposits.' },
@@ -24,17 +25,72 @@ export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; lege
   { id: 'pollution', icon: '🏭', name: 'Pollution', legend: 'Red haze around heavy industry: houses nearby are less happy.' },
 ];
 
+/** The deposit each kind of mine, quarry or well has to stand on. */
+const DEPOSIT_FOR: Record<string, number> = { stone: Deposit.Stone, ore: Deposit.Ore, oil: Deposit.Oil, rare: Deposit.Rare, uranium: Deposit.Uranium };
+const SITE_PLACEMENTS = new Set(['fertile', 'forest', 'coast', 'freshWater', ...Object.keys(DEPOSIT_FOR)]);
+
+const placementOf = (type: string) => (BUILDINGS as Record<string, BuildingDef | undefined>)[type]?.placement ?? '';
+
+/**
+ * Whether the land decides where this building can go (a deposit, a shore, farmland, forest).
+ * Not trade ports: finding a sea lane for every stretch of coast takes seconds, and would
+ * fill the sim's route cache from the UI.
+ */
+export function needsSite(type: string): boolean {
+  return type !== 'trade_port' && SITE_PLACEMENTS.has(placementOf(type));
+}
+
+/** The deposit a building stands on (0: none). */
+export function depositFor(type: string): number {
+  return DEPOSIT_FOR[placementOf(type)] ?? 0;
+}
+
+/**
+ * Where `type` can be built, by the same rules the sim applies: every tile a valid
+ * footprint would cover, amber (poor yield) to green (best). The rest of the player's
+ * land is dimmed; deposits of the right kind elsewhere are blue. `spots` counts valid positions.
+ */
+export function siteOverlay(world: World, type: BuildingTypeId, viewer: number): OverlayResult & { spots: number } {
+  const map = world.map;
+  const W = map.width;
+  const def: BuildingDef = BUILDINGS[type];
+  const [w, h] = def.size;
+  const owner = world.city!.regionOwner;
+  const deposit = depositFor(type);
+  const best = new Float32Array(W * map.height);
+  let spots = 0;
+  for (let ty = 0; ty + h <= map.height; ty++) {
+    for (let tx = 0; tx + w <= W; tx++) {
+      if (owner[map.region[ty * W + tx]!] !== viewer) continue;
+      if (cityPlacementProblem(world, viewer, type, tx, ty)) continue;
+      spots++;
+      const y = Math.max(0.01, landYield(map, def, tx, ty).yield);
+      for (let j = ty; j < ty + h; j++) for (let i = j * W + tx; i < j * W + tx + w; i++) if (y > best[i]!) best[i] = y;
+    }
+  }
+  const tiles = new Uint8Array(best.length * 4);
+  for (let i = 0; i < best.length; i++) {
+    const mine = owner[map.region[i]!] === viewer;
+    const y = best[i]!;
+    if (y > 0) {
+      const t = Math.max(0, Math.min(1, (y - 0.3) / 0.7));
+      tiles.set([Math.round(255 - 225 * t), Math.round(170 + 60 * t), Math.round(30 + 50 * t), 200], i * 4);
+    } else if (deposit && map.deposit[i] === deposit && !mine && map.terrain[i] !== Terrain.Shallow && map.terrain[i] !== Terrain.Deep) tiles.set([70, 140, 255, 200], i * 4);
+    else if (mine) tiles.set([8, 12, 20, 120], i * 4);
+  }
+  return { tiles, marks: [], spots };
+}
+
+/** Changes whenever the site overlay could: something was built, removed, laid or claimed. */
+export function siteKey(world: World): string {
+  const c = world.city!;
+  return [world.buildings.length, world.buildings[world.buildings.length - 1]?.id, c.roadVersion, c.railVersion, c.pipeVersion, c.regionOwner.join()].join('|');
+}
+
 /** Overlay to show automatically while placing a building. */
 export function overlayFor(type: BuildingTypeId | string): OverlayKind | null {
+  if (needsSite(type)) return 'site';
   switch (type) {
-    case 'farm':
-    case 'quarry':
-    case 'iron_mine':
-    case 'oil_well':
-    case 'logging_camp':
-    case 'rare_earth_mine':
-    case 'uranium_mine':
-      return 'land';
     case 'data_exchange':
       return 'data';
     case 'university':
@@ -44,12 +100,10 @@ export function overlayFor(type: BuildingTypeId | string): OverlayKind | null {
     case 'hospital':
       return 'health';
     case 'water_tower':
-    case 'pumping_station':
     case 'water_well':
       return 'water';
     case 'power_plant':
     case 'nuclear_plant':
-    case 'hydro_plant':
       return 'power';
     case 'market':
       return 'market';

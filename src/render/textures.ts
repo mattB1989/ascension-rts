@@ -850,25 +850,32 @@ export function applyDetail(material: THREE.MeshStandardMaterial, kind: DetailKi
  * grass, rock, sand and soil detail, mixed per tile from a weights texture; steep
  * ground shows rock sampled on the slope's own plane.
  */
-export function applyGroundDetail(material: THREE.MeshStandardMaterial, colors: THREE.DataTexture, kinds: THREE.DataTexture, width: number, height: number): void {
+export function applyGroundDetail(material: THREE.MeshStandardMaterial, colors: THREE.DataTexture, kinds: THREE.DataTexture, extra: THREE.DataTexture, width: number, height: number): void {
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     prev.call(material, shader, renderer);
     shader.uniforms.uGround = { value: groundTexture() };
     shader.uniforms.uTileColor = { value: colors };
     shader.uniforms.uTileKind = { value: kinds };
+    shader.uniforms.uTileExtra = { value: extra };
     shader.uniforms.uTileSize = { value: new THREE.Vector2(width, height) };
     shader.uniforms.uDetailOn = detailUniforms.uDetailOn;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGPos;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGPos;\nuniform sampler2D uGround;\nuniform sampler2D uTileColor;\nuniform sampler2D uTileKind;\nuniform vec2 uTileSize;\nuniform float uDetailOn;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGPos;\nuniform sampler2D uGround;\nuniform sampler2D uTileColor;\nuniform sampler2D uTileKind;\nuniform sampler2D uTileExtra;\nuniform vec2 uTileSize;\nuniform float uDetailOn;\nfloat gShine = 0.0;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.16, gShine);')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         {
-          vec2 tuv = vGPos.xz / uTileSize;
+          // Wander the lookup a little so patches have ragged, natural edges instead of the tile grid's.
+          vec4 wa = texture2D(uGround, vGPos.xz * 0.05, 3.5); // blurred: wide, smooth wandering
+          vec4 wb = texture2D(uGround, vGPos.zx * 0.021 + 0.43, 3.0);
+          vec2 warp = clamp(vec2(wa.a + wb.r - 1.0, wa.r + wb.a - 1.0) * 5.0, -0.7, 0.7);
+          vec2 tuv = (vGPos.xz + warp) / uTileSize;
+          vec4 ex = texture2D(uTileExtra, tuv);
           vec3 base = texture2D(uTileColor, tuv).rgb;
           vec4 kw = texture2D(uTileKind, tuv);
           vec3 fn = normalize(cross(dFdx(vGPos), dFdy(vGPos)));
@@ -887,7 +894,35 @@ export function applyGroundDetail(material: THREE.MeshStandardMaterial, colors: 
           float detail = total > 0.01 ? dot(kw, d) / total : 0.5;
           // Large, soft patches break up the repeat.
           float blotch = texture2D(uGround, vGPos.xz * 0.013).a;
-          diffuseColor.rgb = base * mix(1.0, mix(1.0, detail * 2.0, 0.75) * (0.9 + 0.2 * blotch), uDetailOn);
+          vec3 col = base * mix(1.0, mix(1.0, detail * 2.0, 0.85) * (0.85 + 0.3 * blotch), uDetailOn);
+          // Farmland: a patchwork of fields, each with its own shade and direction of furrows.
+          float farm = smoothstep(0.4, 0.6, ex.r) * (1.0 - steep);
+          if (farm > 0.0) {
+            vec2 fp = vGPos.xz;
+            vec2 cell = floor(fp / vec2(7.0, 5.0));
+            float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+            float along = (h > 0.5 ? fp.x : fp.y) * 1.6;
+            float row = 0.5 + 0.5 * sin(along * 6.2832);
+            float seen = 1.0 - smoothstep(0.15, 0.5, fwidth(along));
+            vec3 soil = vec3(0.13, 0.075, 0.035);
+            vec3 crop = mix(vec3(0.13, 0.24, 0.045), vec3(0.21, 0.28, 0.05), fract(h * 7.0));
+            vec3 field = mix(soil, crop, mix(0.72, 0.45 + 0.55 * smoothstep(0.2, 0.7, row), seen)) * mix(1.0, detail * 2.0, 0.6);
+            col = mix(col, field, farm * 0.75);
+          }
+          // Mineral deposits: broken ground, with a dark rim that lifts it off the grass.
+          float rim = smoothstep(0.12, 0.4, ex.b) * (1.0 - smoothstep(0.45, 0.75, ex.b));
+          col *= 1.0 - 0.45 * rim;
+          // Oil: a glossy black seep.
+          float oil = smoothstep(0.5, 0.62, ex.a + (dB.a - 0.5) * 0.35);
+          col *= 1.0 - 0.5 * smoothstep(0.1, 0.5, ex.a);
+          // A faint rainbow film on the black.
+          vec3 film = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + dB.r * 2.5 + vGPos.x * 0.15));
+          col = mix(col, vec3(0.018, 0.015, 0.018) + film * 0.014, oil);
+          // Streams that run above the water plane.
+          float wet = smoothstep(0.42, 0.58, ex.g) * smoothstep(-0.12, 0.0, vGPos.y);
+          col = mix(col, vec3(0.10, 0.27, 0.25) * (0.8 + 0.4 * dA.b), wet);
+          gShine = max(oil, wet * 0.85);
+          diffuseColor.rgb = col;
         }`,
       );
   };

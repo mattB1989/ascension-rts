@@ -34,7 +34,7 @@ import type { InputController } from './input.ts';
 import type { Minimap } from './minimap.ts';
 import type { Selection } from './selection.ts';
 import { setOverlay } from '../render/fog.ts';
-import { computeOverlay, OVERLAYS, overlayFor, type OverlayKind, type OverlayMark } from './overlays.ts';
+import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, siteOverlay, type OverlayKind, type OverlayMark } from './overlays.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -84,6 +84,13 @@ export class CityHud {
   private overlay: OverlayKind | null = null;
   private shownOverlay: OverlayKind | null = null;
   private overlayAt = 0;
+  /** Milliseconds between overlay refreshes (longer when one is slow to work out). */
+  private overlayEvery = 1000;
+  /** The building the site overlay is showing, and how many places it could go. */
+  private siteType = '';
+  private siteSpots = 0;
+  private siteState = '';
+  private pinsKey = '';
   private readonly overlayBar: HTMLDivElement;
   private panelKind: PanelKind | null = null;
   /** City-state whose deals are open in the diplomacy panel (0: none). */
@@ -120,6 +127,8 @@ export class CityHud {
   onReplay: () => void = () => {};
   /** Tint buildings for the current overlay (set by main: renderer.marks.set). */
   onMarks: (marks: OverlayMark[]) => void = () => {};
+  /** Label these kinds of deposit on the map (null: none). Set by main: renderer.pins.show. */
+  onPins: (kinds: ReadonlySet<number> | null) => void = () => {};
 
   constructor(root: HTMLElement, game: Game, selection: Selection, input: InputController, minimap: Minimap) {
     this.world = game.world;
@@ -509,22 +518,55 @@ export class CityHud {
   /** Show the chosen overlay, or the one that fits what is being placed; refresh once a second. */
   private updateOverlay(now: number): void {
     const placing = this.input.placing?.type;
-    const want = this.overlay ?? (placing ? overlayFor(placing) : null);
-    if (want !== this.shownOverlay) {
+    const auto = placing ? overlayFor(placing) : null;
+    // The land overlay gives way to the more useful "where can this go".
+    const want = this.overlay && !(this.overlay === 'land' && auto === 'site') ? this.overlay : auto;
+    const siteType = want === 'site' ? placing! : '';
+    this.updatePins(placing ?? '');
+    if (want !== this.shownOverlay || siteType !== this.siteType) {
       this.shownOverlay = want;
+      this.siteType = siteType;
       this.overlayAt = 0;
+      this.overlayEvery = 0;
+      this.siteState = '';
       if (!want) {
         setOverlay(null);
         this.onMarks([]);
       }
       this.renderOverlayBar();
     }
-    if (want && now - this.overlayAt > 1000) {
+    if (want && now - this.overlayAt > this.overlayEvery) {
       this.overlayAt = now;
-      const r = computeOverlay(this.world, want, this.game.humanPlayer);
+      const me = this.game.humanPlayer;
+      const state = want === 'site' ? siteKey(this.world) : '';
+      if (state && state === this.siteState) return;
+      this.siteState = state;
+      const site = want === 'site' ? siteOverlay(this.world, siteType as BuildingTypeId, me) : null;
+      if (site) this.siteSpots = site.spots;
+      const r = site ?? computeOverlay(this.world, want, me);
       setOverlay(r.tiles);
       this.onMarks(r.marks);
+      this.overlayEvery = Math.max(1000, (performance.now() - now) * 25);
     }
+  }
+
+  /** Name the deposits on the map: the one being built on, or all of them with the Raw tab or land overlay open. */
+  private updatePins(placing: string): void {
+    const one = depositFor(placing);
+    const all = !placing && (this.overlay === 'land' || CITY_PALETTE[this.tab]?.tab === 'Raw');
+    const key = one ? String(one) : all ? 'all' : '';
+    if (key === this.pinsKey) return;
+    this.pinsKey = key;
+    this.onPins(one ? new Set([one]) : all ? new Set([1, 2, 3, 4, 5]) : null);
+  }
+
+  /** Colour key while placing something the land decides (or what to do when there is no room for it). */
+  private siteKeyHtml(type: string): string {
+    if (this.shownOverlay !== 'site' || !needsSite(type)) return '';
+    const dot = (c: string, t: string) => `<span class="site-key"><i style="background:${c}"></i>${t}</span>`;
+    const away = depositFor(type) ? dot('#468cff', 'deposit outside your land') : '';
+    if (!this.siteSpots) return `<div class="info-problem">Nowhere in your territory${depositFor(type) ? ': claim a region with a deposit (Regional Office)' : ''}</div>${away ? `<div class="site-keys">${away}</div>` : ''}`;
+    return `<div class="site-keys">${dot('#1ee650', 'best spots')}${dot('#ffaa1e', 'poor yield')}${away}</div>`;
   }
 
   update(): void {
@@ -799,7 +841,7 @@ export class CityHud {
       : type === 'road' || type === 'rail' || type === 'maglev' || type === 'pipe' || type === 'bulldoze' || type === 'house' ? 'Drag to draw. Right click or Esc to stop.' : 'Click to place (Shift: keep placing). Right click or Esc to cancel.';
     const btns = `${touch ? `<button class="cmd primary ${problem ? 'disabled' : ''}" data-action="confirm">✓ Build</button>` : ''}<button class="cmd" data-action="cancel">✕ ${touch ? 'Cancel' : 'Stop'}</button>`;
     return `<div class="card-head"><div class="card-title">${esc(name)}</div><div class="card-status">${esc(info)}</div></div>
-      <div class="info-text">${esc(text)}</div>${extra}
+      <div class="info-text">${esc(text)}</div>${extra}${this.siteKeyHtml(type)}
       ${problem ? `<div class="info-problem">${esc(problem)}</div>` : ''}
       <div class="card-hint">${hint}</div><div class="info-actions">${btns}</div>`;
   }

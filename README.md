@@ -8,6 +8,16 @@ Single player against AI nations (Easy / Normal / Hard) and city-states. Desktop
 Design: [docs/DESIGN.md](docs/DESIGN.md). Milestones: [docs/PLAN.md](docs/PLAN.md). Catalog
 (generated from the game data): [docs/TECH_TREE.md](docs/TECH_TREE.md).
 
+## Play locally
+
+```sh
+npm install      # the first time
+npm run dev
+```
+
+Then open <http://localhost:5173>. Saves stay in that browser. To play on a phone on the same Wi-Fi,
+run `npm run dev -- --host` and open the "Network" address it prints.
+
 ## Playable today
 
 The start screen offers a **new nation** (map size, landscape, seed), **continue** a save, or the
@@ -132,6 +142,10 @@ original **Twin Shores** skirmish.
 - **Replays (E10)**: the simulation is deterministic, so a game is its setup plus your orders.
   ☰ → 🎬 Watch the replay (or the button on the end screen) replays your game from the first
   day at any speed; the start menu keeps the last one.
+- **Where things go**: picking a building the land decides (quarry, mines, wells, farm, logging camp,
+  harbours, pumps) lights up where it fits, from amber (poor yield) to green (best), and marks matching deposits
+  outside your land in blue. Pins name every deposit while the ⛏ Raw tab or the 🗺 Land overlay is open.
+  Quarries go on the pale stone outcrops, not the grey mountains.
 - **Information**: click anything to see what it needs and why it isn't working; 📦 goods made
   and used, ₡ budget and tax rate; pause and 1× / 2× / 4× / 8× speed; saves (and an autosave
   every game year) stay in the browser.
@@ -166,9 +180,10 @@ Next: more polish (graphics, post-game report), barges and pipelines. See [docs/
 
 ## Develop
 
+Use Node 24 (`.nvmrc`; `nvm use`). Some Linux distributions build Node without TypeScript support, and then
+every test fails with `ERR_NO_TYPESCRIPT`; the game itself still runs.
+
 ```sh
-npm install
-npm run dev            # add `-- --host` to open it from your phone on the same Wi-Fi
 npm run typecheck      # three configs: browser code, DOM-free sim, Node tests/tools
 npm test               # Node's built-in test runner, runs the .ts files directly
 npm run build          # static PWA in dist/

@@ -102,7 +102,7 @@ export function applyFow(material: THREE.Material): void {
 export function applyFowTree(root: THREE.Object3D): void {
   root.traverse((o) => {
     const m = (o as THREE.Mesh).material;
-    if (!m) return;
+    if (!m || o.userData.noFow) return;
     for (const mat of Array.isArray(m) ? m : [m]) {
       if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshBasicMaterial) applyFow(mat);
     }
@@ -161,7 +161,7 @@ export function applyOverlay(material: THREE.Material): void {
         '#include <tonemapping_fragment>',
         `if (uOverlayOn > 0.5) {
           vec4 ov = texture2D(uOverlay, vOvXZ / uOverlaySize);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, ov.rgb, ov.a * 0.75);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(ov.rgb, vec3(2.2)), ov.a * 0.75); // sRGB, to match the colour key
         }
         #include <tonemapping_fragment>`,
       );

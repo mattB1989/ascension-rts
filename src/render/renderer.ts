@@ -5,6 +5,7 @@ import { surfaceHeight } from '../sim/map.ts';
 import type { World } from '../sim/world.ts';
 import { CameraRig } from './camera.ts';
 import { OverlayMarks, PipesView, RailsView, RegionBorders, RoadsView, ShipsView, TrainsView, TrucksView } from './cityView.ts';
+import { DepositPins } from './depositPins.ts';
 import { Effects } from './effects.ts';
 import { BuildingsView } from './buildingsView.ts';
 import { applyFowTree, initFog, initOverlay, updateFogTexture } from './fog.ts';
@@ -68,6 +69,8 @@ export class GameRenderer {
   private lastNight = -1;
   private readonly hemi: THREE.HemisphereLight;
   readonly borders: RegionBorders | null = null;
+  /** Labels over the deposits (economy game). */
+  readonly pins: DepositPins | null = null;
   readonly marks: OverlayMarks;
   /** Whose eyes we see the world through (fog of war). */
   viewer: number;
@@ -79,11 +82,13 @@ export class GameRenderer {
   private readonly world: World;
   private readonly raycaster = new THREE.Raycaster();
   private readonly lowPower: boolean;
+  private readonly fogOn: boolean;
 
   constructor(canvas: HTMLCanvasElement, world: World, viewer: number, fogOn = true) {
     this.canvas = canvas;
     this.world = world;
     this.viewer = viewer;
+    this.fogOn = fogOn;
     const map = world.map;
     initFog(map.width, map.height, fogOn);
     initOverlay(map.width, map.height);
@@ -143,7 +148,8 @@ export class GameRenderer {
       this.scene.add(this.roads.group, this.trucks.group, this.ships.group);
       this.cars = new CarsView(world);
       this.lamps = new StreetLights(world);
-      this.scene.add(this.cars.group, this.lamps.group);
+      this.pins = new DepositPins(world);
+      this.scene.add(this.cars.group, this.lamps.group, this.pins.group);
     }
     this.marks = new OverlayMarks(map);
     this.scene.add(this.marks.group);
@@ -210,6 +216,7 @@ export class GameRenderer {
     this.trains?.update(alpha);
     this.ships?.update(alpha, time);
     this.borders?.update(this.viewer);
+    this.pins?.update(this.viewer, this.fogOn);
     this.water.update(time);
     this.resources.update(inspect.resource, time);
     this.buildings.update(time, frameDt, selected, this.viewer, inspect.entity, this.rig.camera);
@@ -240,9 +247,9 @@ export class GameRenderer {
     (this.scene.background as THREE.Color).copy(sky);
     (this.scene.fog as THREE.Fog).color.copy(sky);
     this.sun.color.copy(C_SUN).lerp(C_MOON, night).lerp(C_SUN_DUSK, dusk * 0.6);
-    this.sun.intensity = 2.6 - 1.85 * night;
+    this.sun.intensity = 3 - 2.25 * night;
     this.hemi.color.copy(C_HEMI).lerp(C_HEMI_NIGHT, night);
-    this.hemi.intensity = 1.5 - 0.85 * night;
+    this.hemi.intensity = 1.2 - 0.55 * night;
     windowMaterial().emissiveIntensity = 0.6 + 4 * night;
     kitUniforms.uGlow.value = 0.45 + 2.6 * night;
     const l = 1 - 0.62 * night;

@@ -138,15 +138,25 @@ function start(world: World, uiRoot: HTMLElement, params: URLSearchParams, recor
     const hud = new CityHud(uiRoot, game, selection, input, minimap);
     const save = (slot: string) =>
       saveToBrowser(world, slot, `${world.map.name.split(' ')[0]}, ${gameYear(world)}`)
-        .then(() => slot === 'manual' && hud.toast('Game saved'))
-        .catch((e) => hud.toast(`Could not save: ${String(e)}`));
+        .then(() => {
+          if (slot === 'manual') hud.toast('Game saved');
+          return true;
+        })
+        .catch((e) => {
+          hud.toast(`Could not save: ${String(e)}`);
+          return false;
+        });
     hud.onSave = () => void (recording ? hud.toast('This is a replay: nothing to save') : save('manual'));
     hud.canReplay = () => !recording && !!world.city!.log;
-    hud.onReplay = () => void save('replay').then(() => (location.search = 'replay=replay'));
+    // Watching the replay leaves this game: autosave it first (Continue picks it up), and stay if a save fails.
+    hud.onReplay = async () => {
+      if ((await save('auto')) && (await save('replay'))) location.search = 'replay=replay';
+    };
     hud.onLoad = () => (location.search = 'load=manual');
     hud.onNew = () => (location.search = '');
     hud.hasSave = () => !!saveInfo('manual');
     hud.onMarks = (m) => renderer.marks.set(m);
+    hud.onPins = (kinds) => renderer.pins?.show(kinds);
     hud.sound = sound;
     let dayNight = true;
     try {

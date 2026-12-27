@@ -12,6 +12,8 @@ import { canTrade, EMBARGO, hasEmbargo, honouredEmbargo, opinionOf, peaceProblem
 import { VICTORY_NAMES, victoryProgress, type VictoryKind } from '../sim/city/victory.ts';
 import { scenarioById } from '../sim/city/scenarios.ts';
 import { advise, type Advice } from './advisor.ts';
+import { buildName, firstStep, landChoices, powerChoice, searchBuildings, type LandChoice } from './buildGuide.ts';
+import { LandMenu } from './landMenu.ts';
 import { unlockProblem } from '../sim/city/unlocks.ts';
 import { POLICIES, policyCost, policyOf, policyProblem, type PolicyArea } from '../sim/city/policies.ts';
 import { drought, smogIndex, sunlight, weather } from '../sim/city/energy.ts';
@@ -77,6 +79,12 @@ export class CityHud {
   private readonly speedBtns: HTMLButtonElement[] = [];
   private readonly info: HTMLDivElement;
   private readonly palette: HTMLDivElement;
+  private readonly searchBox: HTMLInputElement;
+  /** Tabs and items (re-rendered; the search box beside them keeps its focus). */
+  private readonly palBody: HTMLDivElement;
+  private readonly landMenu: LandMenu;
+  /** A locked building the player asked for: the info panel shows the way to it. */
+  private wanted: string | null = null;
   private readonly toastsEl: HTMLDivElement;
   private readonly panel: HTMLDivElement;
   private tab = 0;
@@ -169,6 +177,14 @@ export class CityHud {
     mm.appendChild(minimap.el);
     this.info = el('div', 'selpanel city-info');
     this.palette = el('div', 'palette');
+    this.searchBox = el('input', 'pal-search');
+    this.searchBox.type = 'search';
+    this.searchBox.placeholder = input.touchDevice ? '🔍 Find a building' : '🔍 Find a building ( / )';
+    this.searchBox.setAttribute('aria-label', 'Find a building');
+    this.searchBox.autocomplete = 'off';
+    this.searchBox.spellcheck = false;
+    this.palBody = el('div');
+    this.palette.append(this.searchBox, this.palBody);
     bottom.append(mm, this.info, this.palette);
 
     this.panel = el('div', 'city-panel hidden');
@@ -195,9 +211,29 @@ export class CityHud {
         this.sound.apply();
       }
     });
+    this.searchBox.addEventListener('input', () => this.renderPalette());
+    this.searchBox.addEventListener('keydown', (e) => {
+      // Typing is not a game shortcut (R would start a road).
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        this.clearSearch();
+      } else if (e.key === 'Enter') {
+        const first = searchBuildings(this.searchBox.value)[0];
+        if (first) this.action('build', first.type);
+      }
+    });
+    // A click on the map leaves the box (the canvas keeps the browser from doing it).
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target !== this.searchBox) this.searchBox.blur();
+    }, true);
+    this.landMenu = new LandMenu(root, (c) => this.chooseLand(c));
+    input.onLand = (choices, x, y) => this.landMenu.show(x, y, choices.map((c) => ({ ...c, ...this.landLabel(c.type) })));
     input.toast = (t) => this.toast(t);
     input.cityKeys = (e) => this.onKey(e);
-    selection.onChange(() => (this.lastInfo = ''));
+    selection.onChange(() => {
+      this.lastInfo = '';
+      this.wanted = null;
+    });
     this.renderPalette();
 
     try {
@@ -231,6 +267,17 @@ export class CityHud {
   }
 
   private onKey(e: KeyboardEvent): boolean {
+    if (e.key === 'Escape' && this.wanted && !this.input.placing) {
+      this.wanted = null;
+      this.lastInfo = '';
+      return true;
+    }
+    if (e.key === '/') {
+      e.preventDefault();
+      this.searchBox.focus();
+      this.searchBox.select();
+      return true;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       this.setSpeed(0);
@@ -255,7 +302,7 @@ export class CityHud {
     switch (a) {
       case 'tab':
         this.tab = Number(arg);
-        this.renderPalette();
+        this.clearSearch();
         break;
       case 'overlay':
         this.overlay = this.overlay === arg ? null : (arg as OverlayKind);
@@ -266,13 +313,29 @@ export class CityHud {
         const lock = this.ageLock(arg);
         if (lock) {
           this.toast(lock.startsWith('Needs the') ? `${lock}: see 🔬 Ages` : `🔒 ${lock}`);
+          // Show the way to it in the info panel.
+          this.input.cancelPlacement();
+          this.selection.clear();
+          this.wanted = arg;
+          this.lastInfo = '';
           break;
         }
+        this.clearSearch();
         this.selection.clear();
+        this.wanted = null;
         this.input.startPlacement(arg as PlaceType);
         this.lastInfo = '';
         break;
       }
+      case 'land': {
+        const [type, tx, ty] = arg.split(',');
+        this.chooseLand({ type: type as BuildingTypeId, tx: Number(tx), ty: Number(ty) });
+        break;
+      }
+      case 'forget':
+        this.wanted = null;
+        this.lastInfo = '';
+        break;
       case 'advance':
         this.game.issue({ kind: 'advanceAge', player: this.game.humanPlayer });
         this.lastPanel = '';
@@ -610,50 +673,62 @@ export class CityHud {
   // -------------------------------------------------------------------------
   // Build palette
 
+  /** What is in the search box, if anything. */
+  private get query(): string {
+    return this.searchBox.value.trim();
+  }
+
+  private clearSearch(): void {
+    this.searchBox.value = '';
+    this.searchBox.blur();
+    this.renderPalette();
+  }
+
   private renderPalette(): void {
-    const tabs = CITY_PALETTE.map((t, i) => `<button class="pal-tab ${i === this.tab ? 'on' : ''}" data-action="tab" data-arg="${i}" title="${t.tab}">${t.icon}<span>${t.tab}</span></button>`).join('');
-    const tab = CITY_PALETTE[this.tab]!;
-    // Gradual unlocks: show what is open plus the next two to come, not the whole catalogue.
-    const gradual = !!this.world.city!.players[this.game.humanPlayer]!.gradual;
-    let lockedShown = 0;
-    const visible = tab.items.filter((id) => {
-      if (!gradual || id === 'road' || id === 'maglev') return true;
-      const lock = this.ageLock(id);
-      if (!lock) return true;
-      if (lock.startsWith('Needs the')) return false;
-      return lockedShown++ < 2;
-    });
-    const items = visible.map((id) => {
-      if (id === 'road') {
-        return `<button class="cmd pal-item" data-action="build" data-arg="road" data-id="road"><span class="cmd-name">🛣 Road</span><span class="cmd-cost">₡${ROAD.cost}/tile · R</span></button>`
-          + `<button class="cmd pal-item" data-action="build" data-arg="bulldoze" data-id="bulldoze"><span class="cmd-name">🚜 Bulldozer</span><span class="cmd-cost">B</span></button>`;
-      }
-      if (id === 'maglev') {
-        const lock = this.world.city!.players[this.game.humanPlayer]!.age < 2;
-        return `<button class="cmd pal-item ${lock ? 'locked' : ''}" data-action="build" data-arg="maglev" data-id="maglev" title="Nano age: lay over track (or new) for trains ${RAIL.maglevSpeed}× as fast"><span class="cmd-name">🚄 Maglev</span><span class="cmd-cost">${lock ? '🔒 Nano Age' : `₡${RAIL.maglevCost}/tile`}</span></button>`;
-      }
-      if (id === 'pipe') {
-        const lock = this.ageLock('pipe');
-        return `<button class="cmd pal-item ${lock ? 'locked' : ''}" data-action="build" data-arg="pipe" data-id="pipe" title="${esc(lock ?? 'Oil and fuel flow along pipelines from wells and refineries to the buildings that use them, no trucks needed')}"><span class="cmd-name">🛢 Pipeline</span><span class="cmd-cost">${lock ? '🔒 locked' : `₡${PIPE.cost}/tile`}</span></button>`;
-      }
-      if (id === 'rail') {
-        const lock = this.ageLock('rail');
-        return `<button class="cmd pal-item ${lock ? 'locked' : ''}" data-action="build" data-arg="rail" data-id="rail" title="${esc(lock ?? 'Trains carry 60 units fast between Rail Stations (Logistics) on the same line')}"><span class="cmd-name">🚆 Railway</span><span class="cmd-cost">${lock ? '🔒 locked' : `₡${RAIL.cost}/tile`}</span></button>`;
-      }
-      const def = buildingDef(id as BuildingTypeId);
-      const mats = materialsText(id as BuildingTypeId);
-      const lock = this.ageLock(id);
-      const lockLabel = lock?.startsWith('Needs the') ? `🔒 ${esc(AGES[def.age].name)}` : lock ? `🔒 ${esc(lock.replace('Unlocks with ', ''))}` : '';
-      return `<button class="cmd pal-item ${lock ? 'locked' : ''}" data-action="build" data-arg="${id}" data-id="${id}" title="${esc(lock ? `${lock}. ${def.description}` : def.description)}"><span class="cmd-name">${esc(def.name)}</span><span class="cmd-cost">${lock ? lockLabel : `₡${def.econ?.credits ?? 0}${mats ? ` ${mats}` : ''}`}</span></button>`;
-    }).join('');
-    const html = `<div class="pal-tabs">${tabs}</div><div class="cmd-grid pal-items">${items}</div>`;
-    this.paletteAge = this.world.city!.players[this.game.humanPlayer]!.age;
-    this.paletteUnlocks = this.world.city!.players[this.game.humanPlayer]!.unlocked?.length ?? 0;
+    const query = this.query;
+    const tabs = CITY_PALETTE.map((t, i) => `<button class="pal-tab ${i === this.tab && !query ? 'on' : ''}" data-action="tab" data-arg="${i}" title="${t.tab}">${t.icon}<span>${t.tab}</span></button>`).join('');
+    const pc = this.world.city!.players[this.game.humanPlayer]!;
+    let items: string;
+    if (query) {
+      // Search looks through every tab, hidden and locked buildings included.
+      items = searchBuildings(query).map(({ type, tab }) => this.paletteItem(type, tab)).join('') || '<div class="muted pal-none">No building matches. Try what it makes, like “steel”, or what it does, like “power”.</div>';
+    } else {
+      // Gradual unlocks: show what is open plus the next two to come, not the whole catalogue.
+      let lockedShown = 0;
+      items = CITY_PALETTE[this.tab]!.items.filter((id) => {
+        if (!pc.gradual || id === 'road' || id === 'maglev') return true;
+        const lock = this.ageLock(id);
+        if (!lock) return true;
+        if (lock.startsWith('Needs the')) return false;
+        return lockedShown++ < 2;
+      }).flatMap((id) => (id === 'road' ? ['road', 'bulldoze'] : [id])).map((id) => this.paletteItem(id)).join('');
+    }
+    const html = `<div class="pal-tabs">${tabs}</div><div class="cmd-grid pal-items ${query ? 'pal-found' : ''}">${items}</div>`;
+    this.paletteAge = pc.age;
+    this.paletteUnlocks = pc.unlocked?.length ?? 0;
     if (html !== this.lastPalette) {
       this.lastPalette = html;
-      this.palette.innerHTML = html;
+      this.palBody.innerHTML = html;
     }
     this.renderPaletteState();
+  }
+
+  /** One button of the build bar (`tab`: say which tab it lives in, for search results). */
+  private paletteItem(id: string, tab?: number): string {
+    const where = tab === undefined ? '' : `<span class="pal-where">${CITY_PALETTE[tab]!.icon} ${CITY_PALETTE[tab]!.tab}</span>`;
+    const lock = this.ageLock(id);
+    const button = (name: string, cost: string, title: string) => `<button class="cmd pal-item ${lock ? 'locked' : ''}" data-action="build" data-arg="${id}" data-id="${id}" title="${esc(title)}"><span class="cmd-name">${name}</span><span class="cmd-cost">${cost}</span>${where}</button>`;
+    const locked = lock ? `🔒 ${esc(lock.replace('Unlocks with ', '').replace('Needs the ', ''))}` : '';
+    switch (id) {
+      case 'road': return button('🛣 Road', `₡${ROAD.cost}/tile · R`, TOOL_INFO.road!.text);
+      case 'bulldoze': return button('🚜 Bulldozer', 'B', TOOL_INFO.bulldoze!.text);
+      case 'maglev': return button('🚄 Maglev', locked || `₡${RAIL.maglevCost}/tile`, `Nano age: lay over track (or new) for trains ${RAIL.maglevSpeed}× as fast`);
+      case 'pipe': return button('🛢 Pipeline', locked || `₡${PIPE.cost}/tile`, lock ?? 'Oil and fuel flow along pipelines from wells and refineries to the buildings that use them, no trucks needed');
+      case 'rail': return button('🚆 Railway', locked || `₡${RAIL.cost}/tile`, lock ?? 'Trains carry 60 units fast between Rail Stations (Logistics) on the same line');
+    }
+    const def = buildingDef(id as BuildingTypeId);
+    const mats = materialsText(id as BuildingTypeId);
+    return button(esc(def.name), locked || `₡${def.econ?.credits ?? 0}${mats ? ` ${mats}` : ''}`, lock ? `${lock}. ${def.description}` : def.description);
   }
 
   /** Why a building is locked for now (a later age), or null. */
@@ -703,7 +778,35 @@ export class CityHud {
     if (b?.city) return this.buildingHtml(b);
     const ins = this.selection.inspect;
     if (ins?.kind === 'ground') return this.groundHtml(ins.x, ins.y);
+    if (this.wanted) return this.wantedHtml(this.wanted);
     return this.nextStepsHtml();
+  }
+
+  /** How a building offered by the land is labelled: its price, or why not yet. */
+  private landLabel(type: string): { name: string; note: string; locked: boolean } {
+    const lock = this.ageLock(type);
+    return { name: buildName(type), note: lock ? `🔒 ${lock}` : `₡${buildingDef(type as BuildingTypeId).econ?.credits ?? 0}`, locked: !!lock };
+  }
+
+  /** Place what the land offered, starting at the spot it was offered for (a locked one: show the way to it). */
+  private chooseLand(c: LandChoice): void {
+    this.action('build', c.type);
+    if (this.input.placing?.type === c.type) this.input.holdPlacement(c.tx, c.ty);
+  }
+
+  /** The way to a locked building, with a button for the first step. */
+  private wayHtml(type: string): string {
+    const step = firstStep(this.world, this.game.humanPlayer, type);
+    if (!step) return '';
+    return `<div class="way">${esc(step.chain)}</div><div class="muted">${esc(step.note)}</div>`;
+  }
+
+  private wantedHtml(type: string): string {
+    const step = firstStep(this.world, this.game.humanPlayer, type);
+    const name = esc(buildName(type));
+    const go = step?.build ?? (step ? null : type);
+    return `<div class="card-head"><div class="card-title">${step ? '🔒' : '🔓'} ${name}</div><div class="card-status">${step ? 'locked' : 'ready to build'}</div></div>
+      ${this.wayHtml(type)}<div class="info-actions">${go ? `<button class="cmd primary" data-action="build" data-arg="${go}">Build ${esc(buildName(go))}</button>` : ''}<button class="cmd" data-action="forget">✕ Close</button></div>`;
   }
 
   /** With nothing selected: the next few things to do, ticked off as the town grows. */
@@ -713,19 +816,20 @@ export class CityHud {
     const pc = w.city!.players[me]!;
     const has = (t: string, n = 1) => w.buildings.filter((b) => b.owner === me && b.type === t && b.complete).length >= n;
     const pop = sumTiers(pc.population);
-    const steps: Array<[boolean, string]> = [
-      [roadsByOwner(w)[me]! > 14, 'Draw a street from the Town Hall (🛣 Road, <b>R</b>)'],
-      [w.buildings.filter((b) => b.owner === me && b.type === 'house').length >= 4, 'Line the street with houses (🏠 Housing)'],
-      [has('logging_camp') && has('sawmill'), 'A Logging Camp by the forest and a Sawmill: lumber (⛏ Raw, 🏭 Industry)'],
-      [(has('farm') && has('food_plant')) || has('fishing_harbour'), 'Food: a Farm and a Food Plant, or a Fishing Harbour'],
-      [has('market'), 'A Market among the houses (🏛 Services)'],
-      [(has('pumping_station') || has('water_well')) && has('water_tower'), 'Water: a Pumping Station (or a Well) and a Water Tower (⚡ Utilities)'],
-      [has('quarry') && has('cement_works'), 'Concrete: a Quarry and a Cement Works'],
-      [has('power_plant') || has('hydro_plant'), 'Power: an Oil Power Plant or a Hydro Plant'],
-      [pc.population[1] >= 20, 'Terraces: houses with police, power, food and water grow into technicians'],
-      [has('research_institute'), 'A Research Institute towards the Digital age (🔬)'],
+    const steps: Array<[boolean, string, string?]> = [
+      [roadsByOwner(w)[me]! > 14, 'Draw a street from the Town Hall (🛣 Road, <b>R</b>)', 'road'],
+      [w.buildings.filter((b) => b.owner === me && b.type === 'house').length >= 4, 'Line the street with houses (🏠 Housing)', 'house'],
+      [has('logging_camp') && has('sawmill'), 'A Logging Camp by the forest and a Sawmill: lumber (⛏ Raw, 🏭 Industry)', has('logging_camp') ? 'sawmill' : 'logging_camp'],
+      [(has('farm') && has('food_plant')) || has('fishing_harbour'), 'Food: a Farm and a Food Plant, or a Fishing Harbour', has('farm') ? 'food_plant' : 'farm'],
+      [has('market'), 'A Market among the houses (🏛 Services)', 'market'],
+      [(has('pumping_station') || has('water_well')) && has('water_tower'), 'Water: a Pumping Station (or a Well) and a Water Tower (⚡ Utilities)', has('pumping_station') || has('water_well') ? 'water_tower' : 'water_well'],
+      [has('quarry') && has('cement_works'), 'Concrete: a Quarry and a Cement Works', has('quarry') ? 'cement_works' : 'quarry'],
+      [has('power_plant') || has('hydro_plant'), 'Power: an Oil Power Plant or a Hydro Plant', powerChoice(w, me)],
+      [pc.population[1] >= 20, 'Terraces: houses with police, power, food and water grow into technicians', has('police_station') ? undefined : 'police_station'],
+      [has('research_institute'), 'A Research Institute towards the Digital age (🔬)', 'research_institute'],
       [pc.age >= 1, 'Reach the Digital age (🔬 Ages)'],
     ];
+    const item = ([, text, type]: [boolean, string, string?]) => `<li>${text}${type ? ` ${this.buildButton(type)}` : ''}</li>`;
     const todo = steps.filter(([done]) => !done).slice(0, 3);
     const done = steps.length - steps.filter(([d]) => !d).length;
     const hint = this.input.touchDevice ? 'Tap a building to see how it is doing.' : 'Click a building to see how it is doing.';
@@ -739,22 +843,30 @@ export class CityHud {
       // Early on, the starter checklist, unless something is urgent.
       if (todo.length && pop < 300 && !urgent.length) {
         return `${goal}<div class="card-head"><div class="card-title">Next steps</div><div class="card-status">${done}/${steps.length}</div></div>
-          <ul class="next-steps">${todo.map(([, t]) => `<li>${t}</li>`).join('')}</ul><div class="muted">${hint}</div>`;
+          <ul class="next-steps">${todo.map(item).join('')}</ul><div class="muted">${hint}</div>`;
       }
       return `${goal}<div class="card-head"><div class="card-title">🧭 Advisor</div><div class="card-status">top priorities</div></div>${this.advice.list.slice(0, 3).map((a) => this.adviceHtml(a)).join('')}`;
     }
     if (!todo.length || pop > 1500) return `${goal}<div class="muted">${hint} Your nation is on its way: see 🔬 for the next age and the ways to win.</div>`;
     return `${goal}<div class="card-head"><div class="card-title">Next steps</div><div class="card-status">${done}/${steps.length}</div></div>
-      <ul class="next-steps">${todo.map(([, t]) => `<li>${t}</li>`).join('')}</ul><div class="muted">${hint}</div>`;
+      <ul class="next-steps">${todo.map(item).join('')}</ul><div class="muted">${hint}</div>`;
+  }
+
+  /** Build `type`, or if it is locked the first step towards it. */
+  private buildButton(type: string, label = `Build ${buildName(type)}`): string {
+    const step = firstStep(this.world, this.game.humanPlayer, type);
+    if (step && !step.build) return `<button class="mini disabled" data-action="build" data-arg="${type}" title="${esc(`${step.chain}. ${step.note}`)}">🔒 ${esc(label)}</button>`;
+    return `<button class="mini" data-action="build" data-arg="${step?.build ?? type}" title="${esc(step?.chain ?? '')}">${esc(step ? `Build ${buildName(step.build!)}` : label)}</button>`;
   }
 
   private adviceHtml(a: Advice): string {
     const act = a.action;
-    const locked = act?.kind === 'build' ? this.ageLock(act.type) : null;
-    const btn = !act ? '' : act.kind === 'build' ? `<button class="mini ${locked ? 'disabled' : ''}" data-action="build" data-arg="${act.type}" title="${esc(locked ?? '')}">${esc(locked ? '🔒 ' + (a.label ?? 'Build') : a.label ?? 'Build')}</button>`
+    const btn = !act ? '' : act.kind === 'build' ? this.buildButton(act.type, a.label)
       : act.kind === 'panel' ? `<button class="mini" data-action="panel" data-arg="${act.panel}">${esc(a.label ?? 'Open')}</button>`
       : `<button class="mini" data-action="goto" data-arg="${act.x},${act.y}">${esc(a.label ?? 'Show')}</button>`;
-    return `<div class="advice sev${a.severity}"><div class="advice-head"><span>${a.icon}</span><b>${esc(a.text)}</b>${btn}</div><div class="muted">${esc(a.why)}</div></div>`;
+    // Locked: the way there says more than the general advice.
+    const why = (act?.kind === 'build' && this.wayHtml(act.type)) || `<div class="muted">${esc(a.why)}</div>`;
+    return `<div class="advice sev${a.severity}"><div class="advice-head"><span>${a.icon}</span><b>${esc(a.text)}</b>${btn}</div>${why}</div>`;
   }
 
   /** Policies by area, and the energy mix that the energy policy shapes. */
@@ -944,6 +1056,11 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
       const offers = [r.fertile ? `🌾 ${r.fertile} fertile` : '', r.forest ? `🌲 ${r.forest} forest` : '', r.ore ? `⛏ ore` : '', r.stone ? `🪨 stone` : '', r.oil ? `🛢 oil` : '', r.rare ? `🧲 rare earths` : '', r.uranium ? `☢ uranium` : '', r.coast ? '🌊 coast' : '', r.river ? '〰 river' : ''].filter(Boolean);
       lines.push(`<div class="muted">${offers.join(' · ')}</div>`);
       if (owner === -1) lines.push(`<div class="muted">Build a Regional Office here (connected by road) to claim it.</div>`);
+    }
+    if (this.input.touchDevice) {
+      // No right click on a touch screen: the same choices as buttons.
+      const choices = landChoices(this.world, this.game.humanPlayer, x, y);
+      if (choices.length) lines.push(`<div class="info-actions">${choices.map((c) => `<button class="mini ${this.ageLock(c.type) ? 'disabled' : ''}" data-action="land" data-arg="${c.type},${c.tx},${c.ty}">${esc(buildName(c.type))}</button>`).join('')}</div>`);
     }
     return lines.join('');
   }
@@ -1272,6 +1389,6 @@ const CITY_HELP = `
     <li><b>Win</b> by the economy, by federation, by the Space Elevator or by conquest (progress in 🔬).</li>
   </ol>
   <p class="muted">Click a building to see what it needs. 📦 shows goods made and used, ₡ the budget, taxes and
-  history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes. Power and water reach buildings
+  history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes, <b>/</b> finds a building by name. Right click a deposit, shore, farmland or forest to build what belongs there. Power and water reach buildings
   along the roads. Sound and music: ☰.</p>
 `;

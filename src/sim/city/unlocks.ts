@@ -4,6 +4,9 @@
 // a logging camp, a market once there are people, iron mines once there is power
 // ("better mines need the grid"), and so on. Later ages are still gated by age.
 
+import { AGES } from '../../data/ages.ts';
+import { BUILDINGS } from '../../data/buildings.ts';
+import type { AgeId } from '../../data/types.ts';
 import { sumTiers } from '../../data/goods.ts';
 import type { World } from '../world.ts';
 
@@ -57,7 +60,8 @@ export const UNLOCKS: Record<string, Need[]> = {
 export function needText(n: Need): string {
   if ('pop' in n) return `${n.pop} people`;
   if ('technicians' in n) return `${n.technicians} technicians`;
-  return `a ${n.built.map((t) => t.replace(/_/g, ' ')).join(' or ')}`;
+  const names = n.built.map((t) => t.replace(/_/g, ' ')).join(' or ');
+  return `${/^[aeiou]/.test(names) ? 'an' : 'a'} ${names}`;
 }
 
 function met(world: World, player: number, n: Need): boolean {
@@ -132,3 +136,44 @@ const UNLOCK_BLURB: Record<string, string> = {
   shipyard: 'a navy',
   airfield: 'an air force',
 };
+
+/** One thing between the player and a locked building. */
+export type PathStep =
+  | { kind: 'build'; type: string }
+  | { kind: 'wait'; type: string }
+  | { kind: 'pop'; n: number }
+  | { kind: 'technicians'; n: number }
+  | { kind: 'age'; name: string };
+
+/**
+ * Everything still to do before `type` can be built, in order (empty: nothing).
+ * Where either of two buildings will do, the shorter way; `fits` rules out ones
+ * the player's land has no place for.
+ */
+export function unlockPath(world: World, player: number, type: string, fits: (type: string) => boolean = () => true): PathStep[] {
+  const steps: PathStep[] = [];
+  const add = (s: PathStep) => {
+    if (!steps.some((o) => JSON.stringify(o) === JSON.stringify(s))) steps.push(s);
+  };
+  const def = (BUILDINGS as Record<string, { age: AgeId } | undefined>)[type];
+  if (def && AGES[def.age].index > world.city!.players[player]!.age) add({ kind: 'age', name: AGES[def.age].name });
+  if (unlockProblem(world, player, type)) {
+    for (const n of UNLOCKS[type]!) {
+      if (met(world, player, n)) continue;
+      if ('pop' in n) add({ kind: 'pop', n: n.pop });
+      else if ('technicians' in n) add({ kind: 'technicians', n: n.technicians });
+      else {
+        const site = n.built.find((t) => world.buildings.some((b) => b.owner === player && b.type === t));
+        if (site) {
+          add({ kind: 'wait', type: site });
+          continue;
+        }
+        const usable = n.built.filter(fits);
+        const ways = (usable.length ? usable : n.built).map((t) => [...unlockPath(world, player, t, fits), { kind: 'build', type: t } as PathStep]);
+        ways.sort((a, b) => a.length - b.length);
+        ways[0]!.forEach(add);
+      }
+    }
+  }
+  return steps;
+}

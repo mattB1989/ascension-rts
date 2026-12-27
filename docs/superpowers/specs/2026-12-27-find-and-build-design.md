@@ -1,6 +1,6 @@
 # Finding and placing the right building: design
 
-Status: waiting for approval. Economy game only.
+Status: built. Economy game only.
 
 ## Why
 The advisor reported houses without power and suggested an Oil Power Plant. Its button was
@@ -29,7 +29,8 @@ short of technicians or a later age says so; one under construction says to wait
 
 **Advisor.** When the suggested building is locked, the card shows the chain and its button
 builds the first possible step. This applies to all advice. For power it suggests a Hydro Plant
-instead when the player's land has fresh water but no oil.
+instead when the player's land has fresh water but no oil (a Wind Farm with neither). The
+Next steps checklist has the same buttons.
 
 **Search.** A box above the build tabs; `/` focuses it, Escape clears it. It matches building
 names and the goods they make or use, across all tabs, roads and rail included. Results replace

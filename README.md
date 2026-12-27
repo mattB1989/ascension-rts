@@ -146,6 +146,11 @@ original **Twin Shores** skirmish.
   harbours, pumps) lights up where it fits, from amber (poor yield) to green (best), and marks matching deposits
   outside your land in blue. Pins name every deposit while the ⛏ Raw tab or the 🗺 Land overlay is open.
   Quarries go on the pale stone outcrops, not the grey mountains.
+- **Finding the right building**: 🔍 above the build bar (**/**) finds any building by name, by what it
+  makes or by what it does, hidden and locked ones included. A locked building shows the whole way to
+  it ("Quarry → Cement Works → Oil Well"), and the Advisor and Next steps buttons build the first
+  step you can take now. Right click a deposit, shore, farmland or forest on your land (on a phone,
+  tap it) for the buildings that belong there; ordinary land offers nothing.
 - **Information**: click anything to see what it needs and why it isn't working; 📦 goods made
   and used, ₡ budget and tax rate; pause and 1× / 2× / 4× / 8× speed; saves (and an autosave
   every game year) stay in the browser.

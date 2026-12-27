@@ -8,7 +8,8 @@
 //
 // Right click (or tap, on touch) is context-sensitive: ore -> mine, own
 // foundation -> help build, anything else -> move; with buildings selected it
-// sets their rally point.
+// sets their rally point. Economy game, with nothing to command: a menu of what
+// belongs on that land.
 
 import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
 import type { Game } from '../game.ts';
@@ -22,6 +23,9 @@ import { cursorCss, type CursorKind } from './cursors.ts';
 import { hitName, Picker, type Hit } from './pick.ts';
 import { placementCheck, snapFootprint } from './placementCheck.ts';
 import { buildLockReason, lineTiles, placementProblem } from '../sim/placement.ts';
+import { econTrainedAt, UNIT_ECON } from '../data/city.ts';
+import type { UnitTypeId } from '../data/units.ts';
+import { landChoices, type LandChoice } from './buildGuide.ts';
 import type { Selection } from './selection.ts';
 import { confirmLine, isCityLine, previewBuilding, previewLine, roadPath, type PlaceType } from './cityTools.ts';
 import { footprintAt } from '../sim/placement.ts';
@@ -59,6 +63,9 @@ interface PointerInfo {
 export type DragMode = 'pan' | 'select';
 
 const EDGE = 16; // px: edge-scroll margin
+const HOLD = 60; // px: how far the mouse moves before it takes over a ghost held on a spot
+/** Buildings that train units: a right click with one selected sets its rally point. */
+const TRAINERS = new Set<string>(Object.keys(UNIT_ECON).map((u) => econTrainedAt(u as UnitTypeId)));
 
 export class InputController {
   dragMode: DragMode = 'pan';
@@ -83,6 +90,10 @@ export class InputController {
   readonly touchDevice: boolean;
   placing: PlacingState | null = null;
   onDragModeChange: (mode: DragMode) => void = () => {};
+  /** Economy game: right click on land that suits some buildings, at a window position (set by the HUD). */
+  onLand: (choices: LandChoice[], clientX: number, clientY: number) => void = () => {};
+  /** Where the mouse was when a ghost was put on a spot for the player: it stays there until the mouse moves away. */
+  private held: { x: number; y: number } | 'next' | null = null;
   /** Show a short message to the player (set by the HUD). */
   toast: (text: string) => void = () => {};
 
@@ -508,6 +519,14 @@ export class InputController {
     const world = this.game.world;
     const player = this.game.humanPlayer;
     const sel = this.ownSelected();
+    // Nothing to command (no units, no barracks whose rally point this would set): what belongs on this land?
+    if (this.city && !sel.units.length && !sel.buildings.some((b) => TRAINERS.has(b.type))) {
+      if (hit.kind !== 'ground' || !hit.explored) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const choices = landChoices(world, player, hit.x, hit.y);
+      if (choices.length) this.onLand(choices, sx + rect.left, sy + rect.top);
+      return;
+    }
     // Attack: an enemy we can see, with units that can hurt it.
     if ((hit.kind === 'unit' || hit.kind === 'building') && !hit.own) {
       const target = hit.kind === 'unit' ? hit.unit : hit.building;
@@ -647,14 +666,27 @@ export class InputController {
 
   startPlacement(type: PlaceType): void {
     this.cancelTargeting();
+    this.held = null;
     const s = this.renderer.rig.target;
     const [tx, ty] = this.snap(type, s.x, s.y);
     this.placing = { type, tx, ty, valid: false, problem: null, positioned: false, start: null, tiles: [] };
     this.updateGhost();
   }
 
+  /** Put the ghost on a spot found for the player; a click there builds, moving the mouse away frees it. */
+  holdPlacement(tx: number, ty: number): void {
+    const pl = this.placing;
+    if (!pl) return;
+    pl.tx = tx;
+    pl.ty = ty;
+    pl.positioned = true;
+    this.held = 'next'; // measured from where the mouse comes back to the map
+    this.updateGhost();
+  }
+
   cancelPlacement(): void {
     this.placing = null;
+    this.held = null;
     this.renderer.ghost.hide();
   }
 
@@ -675,6 +707,11 @@ export class InputController {
   private moveGhost(clientX: number, clientY: number): void {
     if (!this.placing) return;
     if (this.placing.start) return; // a wall line is being drawn
+    if (this.held) {
+      if (this.held === 'next') this.held = { x: this.mouse.x, y: this.mouse.y };
+      if (Math.hypot(this.mouse.x - this.held.x, this.mouse.y - this.held.y) < HOLD) return;
+      this.held = null;
+    }
     const g = this.renderer.pickGround(clientX, clientY);
     if (!g) return;
     const [tx, ty] = this.snap(this.placing.type, g.x, g.y);

@@ -10,6 +10,7 @@ import { atWar } from '../sim/city/military.ts';
 import { opinionOf } from '../sim/city/treaties.ts';
 import { get } from '../sim/city/state.ts';
 import type { World } from '../sim/world.ts';
+import { buildName, powerChoice } from './buildGuide.ts';
 
 export type AdviceAction = { kind: 'build'; type: string } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number };
 
@@ -57,10 +58,12 @@ export function advise(world: World, me: number): Advice[] {
   }
 
   // Power.
+  const plant = powerChoice(world, me);
+  const more = { action: { kind: 'build', type: plant } as AdviceAction, label: `Build ${buildName(plant)}` };
   if (pc.powerDemand > pc.powerSupply + 0.5) {
-    out.push({ severity: 3, icon: '⚡', text: `Power shortage: ${Math.round(pc.powerDemand)} MW needed, ${Math.round(pc.powerSupply)} MW made`, why: 'Houses without power lose a level and their technicians. Build a power plant (it burns oil) or a hydro plant on a river.', action: { kind: 'build', type: 'power_plant' }, label: 'Build Power Plant' });
+    out.push({ severity: 3, icon: '⚡', text: `Power shortage: ${Math.round(pc.powerDemand)} MW needed, ${Math.round(pc.powerSupply)} MW made`, why: 'Houses without power lose a level and their technicians. Build a power plant (it burns oil) or a hydro plant on a river.', ...more });
   } else if (pc.powerSupply > 0 && pc.powerDemand > pc.powerSupply * 0.85) {
-    out.push({ severity: 1, icon: '⚡', text: `Power nearly maxed out (${Math.round(pc.powerDemand)} of ${Math.round(pc.powerSupply)} MW)`, why: 'Add power before the next houses grow.', action: { kind: 'build', type: 'power_plant' }, label: 'Build Power Plant' });
+    out.push({ severity: 1, icon: '⚡', text: `Power nearly maxed out (${Math.round(pc.powerDemand)} of ${Math.round(pc.powerSupply)} MW)`, why: 'Add power before the next houses grow.', ...more });
   }
 
   // Energy mix: wind and sun need storage or firm power; smoke kills.

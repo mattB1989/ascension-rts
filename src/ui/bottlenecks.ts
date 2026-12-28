@@ -1,0 +1,163 @@
+// Bottlenecks: which of your buildings have stopped or can't keep up, why, and what to do.
+// Reads the world only. The map marks them, the guide card lists them.
+
+import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
+import { AGES } from '../data/ages.ts';
+import type { BuildingDef } from '../data/types.ts';
+import { GOODS, TRUCK_LOAD, type GoodId } from '../data/goods.ts';
+import { OUTPUT_CAP, storageSpace } from '../sim/city/logistics.ts';
+import { get } from '../sim/city/state.ts';
+import type { Building } from '../sim/types.ts';
+import type { World } from '../sim/world.ts';
+import { buildName } from './buildGuide.ts';
+
+export interface Bottleneck {
+  building: number;
+  x: number;
+  y: number;
+  icon: string;
+  /** Stopped altogether (red), or only slowed down (amber). */
+  stopped: boolean;
+  text: string;
+  fix: string;
+}
+
+/**
+ * A building that stops and starts all the time is as stuck as one that has stopped, and gaps between
+ * deliveries are normal: what counts is the share of time it is blocked, averaged over about this many
+ * game seconds.
+ */
+const OVER = { stopped: 25, input: 60, site: 130 } as const;
+/** Shown once blocked for half the time, until it is blocked for less than a quarter. */
+const SHOW = 0.5;
+const HIDE = 0.25;
+/** Stock of a raw good that counts as a pile. */
+export const PILE = 60;
+
+const defs = Object.values(BUILDINGS) as BuildingDef[];
+const recipeMakes = (d: BuildingDef, g: GoodId) => (d.econ?.recipe?.out[g] ?? 0) > 0;
+const turnsInto = (d: BuildingDef, g: GoodId) => (d.econ?.recipe?.in[g] ?? 0) > 0;
+const a = (type: string) => `${/^[AEIOU]/.test(buildName(type)) ? 'an' : 'a'} ${buildName(type)}`;
+
+/** Why a producer's goods stay where they are: the stores are full, or its truck can't keep up. */
+function full(world: World, b: Building): string {
+  const stores = world.buildings.filter((o) => o.owner === b.owner && o.complete && o.city && o.city.comp === b.city!.comp && o.def.econ?.storage);
+  if (stores.some((o) => storageSpace(o) >= TRUCK_LOAD)) return "There is room in store, but its truck can't keep up. If this lasts, build a Warehouse close to it.";
+  const held = new Map<GoodId, number>();
+  for (const o of stores) for (const [g, n] of Object.entries(o.city!.stock) as Array<[GoodId, number]>) held.set(g, (held.get(g) ?? 0) + n);
+  const most = [...held].sort((p, q) => q[1] - p[1])[0];
+  return `Your ${stores.length > 1 ? 'stores are' : 'Town Hall is'} full${most ? `, mostly of ${GOODS[most[0]].name.toLowerCase()}` : ''}: build a Warehouse, or use or sell more (🚢).`;
+}
+
+type Found = Omit<Bottleneck, 'building' | 'x' | 'y'> & { over: number };
+
+function blockage(world: World, b: Building): Found | null {
+  const c = b.city!;
+  const s = c.status;
+  const name = b.def.name;
+  const mine = (type: string) => world.buildings.some((o) => o.owner === b.owner && o.type === type && o.complete);
+  if (!s) return null;
+  if (s.startsWith('No road') || s.startsWith('Cut off')) return { icon: '🛣', stopped: true, over: OVER.stopped, text: `${name}: no road to your town`, fix: 'Draw a road (R) from it to the road by your Town Hall.' };
+  if (!b.complete) {
+    if (s.startsWith('Waiting for a crew')) return { icon: '🚧', stopped: false, over: OVER.site, text: `${name} site: waiting for builders`, fix: 'All your crews are busy: a Construction Office adds three.' };
+    if (s.startsWith('Waiting for')) return { icon: '🚧', stopped: false, over: OVER.site, text: `${name} site: ${s.charAt(0).toLowerCase()}${s.slice(1)}`, fix: 'If you have the goods, your trucks are busy: a Warehouse nearby adds more. If not, make or import them.' };
+    return null;
+  }
+  if (s.startsWith('No workers') || s.startsWith('No staff')) return { icon: '👷', stopped: true, over: OVER.stopped, text: `${name}: no workers`, fix: 'Everyone who could work here has a job already, or lives on other roads: it needs more people of the right kind on these roads.' };
+  if (s.startsWith('No power')) return { icon: '⚡', stopped: true, over: OVER.stopped, text: `${name}: no power`, fix: 'Build a power station on the same roads, or add to the ones you have.' };
+  if (s.startsWith('Empty: waiting for food')) return { icon: '🍞', stopped: true, over: OVER.input, text: `${name}: no food to sell`, fix: 'Food comes from a Food Plant (fed by farms) or a Fishing Harbour on the same roads.' };
+  if (s.startsWith('No water')) return { icon: '💧', stopped: true, over: OVER.stopped, text: `${name}: no water to spread`, fix: 'Build a Water Well or a Pumping Station on the same roads.' };
+  if (s.startsWith('Blockaded') || s.startsWith('No route')) return { icon: '🚢', stopped: true, over: OVER.stopped, text: `${name}: ${s.charAt(0).toLowerCase()}${s.slice(1)}`, fix: 'Ships must reach it from the open sea: clear the way, or trade by road (🤝).' };
+  if (s.startsWith('Storage full')) {
+    const g = (Object.keys(b.def.econ!.recipe!.out) as GoodId[]).find((x) => get(c.stock, x) >= 1);
+    return { icon: '📦', stopped: true, over: OVER.stopped, text: `${name}: full, nobody takes its ${g ? GOODS[g].name.toLowerCase() : 'goods'}`, fix: full(world, b) };
+  }
+  if (s.startsWith('Needs') && b.def.econ?.recipe) {
+    const g = (Object.keys(b.def.econ.recipe.in) as GoodId[]).find((x) => get(c.stock, x) < b.def.econ!.recipe!.in[x]!);
+    if (!g) return null;
+    const maker = defs.find((d) => recipeMakes(d, g))?.id;
+    const have = get(world.city!.players[b.owner]!.stockpile, g) >= 20;
+    return {
+      icon: GOODS[g].icon, stopped: true, over: OVER.input, text: `${name}: out of ${GOODS[g].name.toLowerCase()}`,
+      fix: have ? 'You have some, but trucks are slow to bring it: build a Warehouse nearby.' : maker ? `Build ${mine(maker) ? `another ${buildName(maker)}` : a(maker)}, or import it.` : 'Import it (🚢).',
+    };
+  }
+  const staff = /^Short of staff \((\d+)\/(\d+)\)/.exec(s);
+  if (staff && Number(staff[1]) < Number(staff[2]) / 2) return { icon: '👷', stopped: false, over: OVER.input, text: `${name}: only ${staff[1]} of ${staff[2]} workers`, fix: 'It needs more people on these roads: build houses, or make the ones you have grow.' };
+  return null;
+}
+
+/** Raw goods made faster than they are used: marked on what should use them, or else on what makes them. */
+function piles(world: World, me: number, mine: Building[]): Map<Building, Found> {
+  const pc = world.city!.players[me]!;
+  const out = new Map<Building, Found>();
+  for (const [g, n] of Object.entries(pc.stockpile) as Array<[GoodId, number]>) {
+    const made = get(pc.made, g);
+    const used = get(pc.used, g);
+    if (n < PILE || made <= used * 1.25 + 2) continue;
+    // Piled up on purpose, to sell.
+    if ((pc.trade[g]?.export ?? -1) >= 0 || Object.values(pc.deals).some((d) => (d[g]?.export ?? -1) >= 0)) continue;
+    const users = defs.filter((d) => turnsInto(d, g) && Object.keys(d.econ!.recipe!.out).length && AGES[d.age].index <= pc.age);
+    if (!users.length) continue;
+    const having = mine.filter((b) => users.some((d) => d.id === b.type));
+    const working = having.filter((b) => b.complete);
+    if (having.length > working.length) continue; // one is on its way
+    const name = GOODS[g].name;
+    const rate = `${Math.round(made)} made and ${Math.round(used)} used a minute`;
+    // What the ones you have could use, if they never stood idle.
+    const could = working.reduce((t, b) => t + (b.def.econ!.recipe!.in[g]! * 60) / b.def.econ!.recipe!.seconds, 0);
+    const type = (working[0]?.type ?? users[0]!.id) as BuildingTypeId;
+    if (made > could * 1.1) {
+      const text = `${name} piling up: ${Math.floor(n)} in stock, ${rate}`;
+      const fix = `Build ${working.length ? `another ${buildName(type)}` : a(type)} to use it.`;
+      for (const b of working.length ? working : mine.filter((x) => x.complete && recipeMakes(x.def, g))) out.set(b, { icon: GOODS[g].icon, stopped: false, over: 0, text, fix });
+      continue;
+    }
+    // Enough of them, but idle much of the time: more of them would not help.
+    for (const b of working) {
+      const c = b.city!;
+      const made = (Object.keys(b.def.econ!.recipe!.out) as GoodId[])[0]!;
+      const fix = c.workers < (b.def.econ!.jobs?.count ?? 0) ? 'It is short of workers.' : get(c.stock, made) >= OUTPUT_CAP * 0.6 ? full(world, b) : 'Trucks bring too little at a time: build a Warehouse close to it.';
+      out.set(b, { icon: GOODS[g].icon, stopped: false, over: 0, text: `${name} piling up: your ${b.def.name}${working.length > 1 ? 's' : ''} could use ${Math.round(could)} a minute, but used ${Math.round(used)}`, fix });
+    }
+  }
+  return out;
+}
+
+/** Follows your buildings over time, so that only lasting trouble is reported. Call about once a second. */
+export class BottleneckWatch {
+  /** Per building and kind of trouble: share of the time it was there lately, and whether it is shown. */
+  private readonly seen = new Map<string, { building: number; share: number; shown: boolean; found: Found }>();
+  private last = -1;
+
+  /** Lasting bottlenecks, stopped buildings first; at most one for each building. */
+  update(world: World, me: number): Bottleneck[] {
+    const dt = this.last < 0 ? 0 : Math.max(0, world.time - this.last);
+    this.last = world.time;
+    const mine = new Map(world.buildings.filter((b) => b.owner === me && b.city && b.type !== 'house').map((b) => [b.id, b]));
+    const now = new Map<string, Found>();
+    for (const b of mine.values()) {
+      const f = blockage(world, b);
+      if (f) now.set(`${b.id} ${b.complete} ${f.icon}`, f);
+    }
+    for (const [b, f] of piles(world, me, [...mine.values()])) now.set(`${b.id} pile ${f.icon}`, f);
+    for (const [key, found] of now) {
+      const s = this.seen.get(key);
+      if (s) s.found = found;
+      else this.seen.set(key, { building: Number(key.split(' ')[0]), share: 0, shown: false, found });
+    }
+    const worst = new Map<number, Found>();
+    for (const [key, s] of this.seen) {
+      const there = now.has(key);
+      const { over } = s.found;
+      // Piles are measured over a minute already.
+      s.share = over ? s.share + ((there ? 1 : 0) - s.share) * (1 - Math.exp(-dt / over)) : there ? 1 : s.share * Math.exp(-dt / 10);
+      s.shown = s.share > (s.shown ? HIDE : SHOW);
+      if (!mine.has(s.building) || (!there && s.share < 0.02)) this.seen.delete(key);
+      else if (s.shown && (!worst.has(s.building) || (s.found.stopped && !worst.get(s.building)!.stopped))) worst.set(s.building, s.found);
+    }
+    return [...worst]
+      .map(([id, { icon, stopped, text, fix }]) => ({ building: id, x: mine.get(id)!.x, y: mine.get(id)!.y, icon, stopped, text, fix }))
+      .sort((p, q) => Number(q.stopped) - Number(p.stopped) || p.building - q.building);
+  }
+}

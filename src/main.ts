@@ -158,6 +158,7 @@ function start(world: World, uiRoot: HTMLElement, params: URLSearchParams, recor
     hud.hasSave = () => !!saveInfo('manual');
     hud.onMarks = (m) => renderer.marks.set(m);
     hud.onPins = (kinds) => renderer.pins?.show(kinds);
+    hud.onProblems = (list) => renderer.problems?.show(list);
     hud.sound = sound;
     let dayNight = true;
     try {

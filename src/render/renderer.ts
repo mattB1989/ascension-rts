@@ -6,6 +6,7 @@ import type { World } from '../sim/world.ts';
 import { CameraRig } from './camera.ts';
 import { OverlayMarks, PipesView, RailsView, RegionBorders, RoadsView, ShipsView, TrainsView, TrucksView } from './cityView.ts';
 import { DepositPins } from './depositPins.ts';
+import { ProblemPins } from './problemPins.ts';
 import { Effects } from './effects.ts';
 import { BuildingsView } from './buildingsView.ts';
 import { applyFowTree, initFog, initOverlay, updateFogTexture } from './fog.ts';
@@ -71,6 +72,7 @@ export class GameRenderer {
   readonly borders: RegionBorders | null = null;
   /** Labels over the deposits (economy game). */
   readonly pins: DepositPins | null = null;
+  readonly problems: ProblemPins | null = null;
   readonly marks: OverlayMarks;
   /** Whose eyes we see the world through (fog of war). */
   viewer: number;
@@ -149,7 +151,8 @@ export class GameRenderer {
       this.cars = new CarsView(world);
       this.lamps = new StreetLights(world);
       this.pins = new DepositPins(world);
-      this.scene.add(this.cars.group, this.lamps.group, this.pins.group);
+      this.problems = new ProblemPins(world);
+      this.scene.add(this.cars.group, this.lamps.group, this.pins.group, this.problems.group);
     }
     this.marks = new OverlayMarks(map);
     this.scene.add(this.marks.group);

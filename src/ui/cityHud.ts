@@ -42,6 +42,7 @@ import { setOverlay } from '../render/fog.ts';
 import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, siteOverlay, type OverlayKind, type OverlayMark, type OverlayResult } from './overlays.ts';
 import { firstStreet, guide, type Guide, type GuideAct } from './guide.ts';
 import { capacity } from './population.ts';
+import { BottleneckWatch, type Bottleneck } from './bottlenecks.ts';
 import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -152,6 +153,11 @@ export class CityHud {
   onMarks: (marks: OverlayMark[]) => void = () => {};
   /** Label these kinds of deposit on the map (null: none). Set by main: renderer.pins.show. */
   onPins: (kinds: ReadonlySet<number> | null) => void = () => {};
+  /** Mark buildings that are stuck on the map. Set by main: renderer.problems.show. */
+  onProblems: (list: readonly Bottleneck[]) => void = () => {};
+  private readonly watch = new BottleneckWatch();
+  private problems: Bottleneck[] = [];
+  private problemsAt = -1;
 
   constructor(root: HTMLElement, game: Game, selection: Selection, input: InputController, minimap: Minimap) {
     this.world = game.world;
@@ -699,6 +705,12 @@ export class CityHud {
     this.updateOverlay(now);
     if (now - this.refreshAt < 250) return;
     this.refreshAt = now;
+    // Once a second of game time.
+    if (Math.abs(this.world.tick - this.problemsAt) >= 15) {
+      this.problemsAt = this.world.tick;
+      this.problems = this.watch.update(this.world, this.game.humanPlayer);
+      this.onProblems(this.problems);
+    }
     this.renderTop();
     this.renderInfo();
     this.renderPanel();
@@ -901,8 +913,21 @@ export class CityHud {
       ? `<div class="guide-now"><b>${urgent.length ? 'Then' : 'Now'}: ${esc(g.now.title)}</b><div class="muted">${esc(g.now.why)}</div><div class="guide-btns">${this.guideButtons(g.now.act)}${g.now.step ? `<button class="mini" data-action="guide-skip" data-arg="${esc(g.now.step)}" title="Pass over this step">Skip</button>` : ''}</div></div>`
       : `<div class="guide-now"><b>Nothing to order right now</b><div class="muted">${this.game.paused ? 'The game is paused: press Space to carry on.' : `What you started is on its way.${slow ? ' Speed the game up (▶ 4×, top right) while you wait.' : ''}`}</div></div>`;
     return `${goal}<div class="card-head"><div class="card-title">🧭 ${esc(g.chapter)}</div><div class="card-status">step ${Math.min(g.done + 1, g.steps)} of ${g.steps} · chapter ${g.at} of ${g.of}</div></div>
-      ${urgent.map((x) => this.adviceHtml(x)).join('')}${now}${wait}
+      ${urgent.map((x) => this.adviceHtml(x)).join('')}${now}${this.problemsHtml()}${wait}
       ${g.next.length ? `<div class="muted guide-next">Next: ${g.next.map(esc).join(' · ')}</div>` : ''}${other.map((x) => this.adviceHtml(x)).join('')}`;
+  }
+
+  /** The worst bottlenecks, one line for each kind of trouble. */
+  private problemsHtml(): string {
+    if (!this.problems.length) return '';
+    const kinds = new Map<string, Bottleneck[]>();
+    for (const p of this.problems) kinds.set(p.text, [...(kinds.get(p.text) ?? []), p]);
+    const rows = [...kinds.values()].slice(0, 3).map((l) => {
+      const p = l[0]!;
+      return `<div class="advice sev${p.stopped ? 3 : 2}"><div class="advice-head"><span>${p.icon}</span><b>${esc(p.text)}${l.length > 1 ? ` (${l.length})` : ''}</b><button class="mini" data-action="goto" data-arg="${p.x},${p.y}">Show</button></div><div class="muted">${esc(p.fix)}</div></div>`;
+    });
+    const more = kinds.size - rows.length;
+    return `<div class="muted">❗ Bottlenecks</div>${rows.join('')}${more > 0 ? `<div class="muted">and ${more} more, marked on the map</div>` : ''}`;
   }
 
   private guideButtons(act: GuideAct): string {
@@ -1071,6 +1096,8 @@ export class CityHud {
         if (c.downFor > 5) rows.push(`<div class="info-problem">Missing what a ${lvl.name.toLowerCase()} needs: it will shrink</div>`);
       }
     }
+    const stuck = own ? this.problems.find((p) => p.building === b.id) : undefined;
+    if (stuck) rows.push(`<div class="info-problem">❗ ${esc(stuck.text)}</div><div class="muted">${esc(stuck.fix)}</div>`);
     const status = c.status;
     if (!b.complete) {
       rows.push(`<div class="progress"><div style="width:${Math.round(b.progress * 100)}%"></div></div>`);
@@ -1520,7 +1547,7 @@ const CITY_HELP = `
       and Space ages, with new people, goods, power and units.</li>
     <li><b>Win</b> by the economy, by federation, by the Space Elevator or by conquest (progress in 🔬).</li>
   </ol>
-  <p class="muted">Click a building to see what it needs. 📦 shows goods made and used, ₡ the budget, taxes and
+  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up or has goods piling up. Click it for the cause and the fix. 📦 shows goods made and used, ₡ the budget, taxes and
   history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes, <b>Ctrl+Z</b> takes back your last building, road or demolition (up to 20; unfinished buildings are refunded in full), <b>/</b> finds a building by name. Right click a deposit, shore, farmland or forest to build what belongs there. Power and water reach buildings
   along the roads. Sound and music: ☰.</p>
 `;

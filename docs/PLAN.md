@@ -94,7 +94,7 @@ conquest victory, or endless sandbox.
 
 | Element | What it shows |
 |---|---|
-| **Top bar** | Credits (with net per year), population by tier, happiness, date and speed, current age and milestone progress, alerts |
+| **Top bar** | Credits (with net per year), population by tier, happiness, date and speed, current age and milestone progress, alerts. Wraps onto a second row when the window is too narrow, and the panels below move down |
 | **Overlays** (one button) | Traffic, network condition, power, water, coverage per service, happiness, pollution, land value, regions and opinion, supply lines |
 | **Info sheet** | Inputs, outputs, stock, workers filled, upkeep, and one line saying why it isn't working |
 | **Economy panel** | Budget by category, taxes, a goods table: production vs consumption with trend arrows |

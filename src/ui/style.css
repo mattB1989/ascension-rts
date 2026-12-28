@@ -10,6 +10,8 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   --mm: 180px;
+  /* Height of the top bar: it wraps when the window is narrow (kept up to date by CityHud). */
+  --bar: 40px;
 }
 
 * {
@@ -67,8 +69,9 @@ body {
   left: calc(8px + var(--safe-l));
   right: calc(8px + var(--safe-r));
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   pointer-events: none !important;
 }
 
@@ -114,6 +117,7 @@ body {
 
 .resbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
@@ -169,7 +173,7 @@ body {
 
 .toasts {
   position: absolute;
-  top: calc(64px + var(--safe-t));
+  top: calc(24px + var(--bar) + var(--safe-t));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -590,7 +594,7 @@ body {
     display: none;
   }
   .toasts {
-    top: calc(52px + var(--safe-t));
+    top: calc(12px + var(--bar) + var(--safe-t));
   }
   .btn {
     min-height: 36px;
@@ -893,10 +897,11 @@ body {
 
 .city-panel {
   position: absolute;
-  top: calc(60px + var(--safe-t));
+  top: calc(20px + var(--bar) + var(--safe-t));
   right: calc(8px + var(--safe-r));
   width: min(440px, calc(100vw - 16px));
-  max-height: calc(100vh - 280px);
+  /* Short windows: let it cover the bottom bar rather than shrink to nothing. */
+  max-height: max(calc(100vh - 240px - var(--bar)), min(240px, calc(100vh - 28px - var(--bar))));
   overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--panel-border);
@@ -1145,7 +1150,7 @@ input.seed {
 
 .overlay-bar {
   position: absolute;
-  top: calc(56px + var(--safe-t));
+  top: calc(16px + var(--bar) + var(--safe-t));
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 16px);
@@ -1223,7 +1228,7 @@ input.seed {
     min-width: 34px;
   }
   .overlay-bar {
-    top: calc(48px + var(--safe-t));
+    top: calc(8px + var(--bar) + var(--safe-t));
   }
 }
 
@@ -1385,7 +1390,7 @@ table.age-req .bar { width: 100%; }
   .top-actions {
     position: fixed;
     right: calc(8px + var(--safe-r));
-    top: calc(56px + var(--safe-t));
+    top: calc(16px + var(--bar) + var(--safe-t));
     flex-direction: column;
     gap: 4px;
     margin-left: 0;
@@ -1405,7 +1410,7 @@ table.age-req .bar { width: 100%; }
 /* Replays: the build palette is hidden (orders come from the recording). */
 .replaying .palette { display: none; }
 .replay-badge {
-  position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+  position: absolute; top: calc(16px + var(--bar) + var(--safe-t)); left: 50%; transform: translateX(-50%);
   padding: 4px 12px; border-radius: 999px; background: rgba(200, 40, 40, 0.85); color: #fff;
   font-weight: 700; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; pointer-events: none;
 }

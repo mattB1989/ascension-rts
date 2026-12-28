@@ -183,6 +183,8 @@ export class CityHud {
       this.btn('?', 'How to play', () => this.togglePanel('help')),
     );
     top.append(this.topRes, speed, right);
+    // The bar wraps when it is wider than the window: what hangs below it follows.
+    new ResizeObserver(() => root.style.setProperty('--bar', `${top.offsetHeight}px`)).observe(top);
 
     this.toastsEl = el('div', 'toasts');
 

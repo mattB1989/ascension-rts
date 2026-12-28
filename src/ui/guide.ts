@@ -3,13 +3,15 @@
 // is selected. What is already on its way (a site being built, people moving in)
 // is listed as such, so the guide always points at something you can act on.
 
-import { suggestRoad } from '../ai/cityBot.ts';
-import type { BuildingTypeId } from '../data/buildings.ts';
-import { HOUSE_LEVELS, houseLevelAge } from '../data/city.ts';
-import { sumTiers } from '../data/goods.ts';
+import { suggestRoad, suggestSites, suggestStreets } from '../ai/cityBot.ts';
+import { HOUSE_LEVELS, houseLevelAge, ROAD } from '../data/city.ts';
+import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
+import type { BuildingDef } from '../data/types.ts';
+import { GOODS, sumTiers, type GoodId } from '../data/goods.ts';
 import { nextAge } from '../sim/city/ages.ts';
 import { buildPrice } from '../sim/city/place.ts';
 import { roadProblem } from '../sim/city/roads.ts';
+import { get } from '../sim/city/state.ts';
 import { roadsByOwner } from '../sim/city/economy.ts';
 import { unlockPath } from '../sim/city/unlocks.ts';
 import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
@@ -21,8 +23,12 @@ import { buildName, firstStep, landSuits, powerChoice } from './buildGuide.ts';
 export type GuideAct =
   | { kind: 'street' }
   | { kind: 'houses' }
+  /** More streets, laid out by the AI's planner. */
+  | { kind: 'streets' }
   | { kind: 'connect'; building: number }
   | { kind: 'build'; type: string }
+  /** A standing trade order: top the stock up to `import`, sell what is above `export` (-1: none). */
+  | { kind: 'trade'; good: GoodId; import: number; export: number }
   | { kind: 'panel'; panel: string };
 
 export interface GuideNow {
@@ -179,6 +185,28 @@ function chapters(world: World, me: number): Chapter[] {
   return list;
 }
 
+/** What the stock keeps back when the rest is sold. */
+const KEEP: Partial<Record<GoodId, number>> = { food: 150, lumber: 120, timber: 80, crops: 80, stone: 80, concrete: 150, ore: 80, steel: 100 };
+
+/**
+ * A building material that `materials` still lacks and that we make none of, or too little (over two minutes' worth
+ * missing): it has to be bought. This is the way out
+ * of the circle cement works → power → power plant → concrete → cement works.
+ */
+function toBuy(world: World, me: number, materials: Partial<Record<GoodId, number>>): GuideNow | null {
+  const pc = world.city!.players[me]!;
+  for (const [g, n] of Object.entries(materials) as Array<[GoodId, number]>) {
+    if (n <= get(pc.stockpile, g) || n - get(pc.stockpile, g) <= get(pc.made, g) * 2 || (pc.trade[g]?.import ?? 0) >= n) continue;
+    const name = GOODS[g].name.toLowerCase();
+    return {
+      title: `Import ${name}`,
+      why: `You need ${Math.ceil(n)} ${name}, have ${Math.floor(get(pc.stockpile, g))} and make ${get(pc.made, g) >= 1 ? 'too little' : 'none yet'}. It comes overland to your Town Hall, no port needed. Change it any time under 🚢.`,
+      act: { kind: 'trade', good: g, import: Math.max(50, Math.ceil(n / 50) * 50), export: -1 },
+    };
+  }
+  return null;
+}
+
 /** One building that no road reaches yet, if any. */
 function unconnected(world: World, me: number): Building | undefined {
   return world.buildings.find((b) => b.owner === me && b.city && b.type !== 'town_hall' && b.city.access < 0);
@@ -211,6 +239,33 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
     };
   }
 
+  const count = (t: string) => mine.filter((b) => b.type === t).length;
+  const an = (type: string) => `Build a ${buildName(type)}`.replace(/ a ([AEIO])/, ' an $1');
+  const foodNext = () => (count('farm') <= count('food_plant') * 1.2 ? 'farm' : 'food_plant');
+
+  // Sites stuck for a material nobody makes.
+  if (!now) {
+    const lacking: Partial<Record<GoodId, number>> = {};
+    for (const b of mine) {
+      if (b.complete || !b.city) continue;
+      for (const [g, n] of Object.entries(b.def.econ?.materials ?? {}) as Array<[GoodId, number]>) {
+        const left = n - get(b.city.delivered, g) - get(b.city.incoming, g);
+        if (left > 0) lacking[g] = (lacking[g] ?? 0) + left;
+      }
+    }
+    now = toBuy(world, me, lacking);
+  }
+
+  /** The order if `type` has a place to go, else what makes room for it. */
+  const roomFor = (type: string, o: GuideNow): GuideNow | null => {
+    const def = (BUILDINGS as Record<string, BuildingDef>)[type]!;
+    if (def.placement !== 'land' || type === 'regional_office' || suggestSites(world, me, type as BuildingTypeId).length) return o;
+    const tiles = suggestStreets(world, me);
+    if (tiles.length) return { title: 'Lay more streets', why: `There is no room left along your roads for a ${buildName(type)}. About ₡${tiles.length * ROAD.cost} for ${tiles.length} tiles.`, act: { kind: 'streets' } };
+    say(`${buildName(type)}: no room left on your land`);
+    return null;
+  };
+
   /** The step's own order, or null when it only has to be waited for. */
   const order = (s: Step): GuideNow | null => {
     if (s.wait) {
@@ -226,7 +281,8 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
           return null;
         }
       }
-      return { title: s.title, why: s.why, act: s.act! };
+      const o: GuideNow = { title: s.title, why: s.why, act: s.act! };
+      return s.act?.kind === 'houses' ? roomFor('house', o) : o;
     }
     let type = s.type;
     let title = s.title;
@@ -244,7 +300,7 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
           say(`${buildName(type)}: opens at ${need} people (${sumTiers(pc.population)} now, settlers are moving in)`);
           return null;
         }
-        return { title: 'Build more houses', why: `A ${buildName(type)} opens at ${need} people; you have ${sumTiers(pc.population)}.`, act: { kind: 'houses' } };
+        return roomFor('house', { title: 'Build more houses', why: `A ${buildName(type)} opens at ${need} people; you have ${sumTiers(pc.population)}.`, act: { kind: 'houses' } });
       }
       type = step.build;
       title = `Build a ${buildName(type)}`.replace(/ a ([AEIO])/, ' an $1');
@@ -256,12 +312,38 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
       return null;
     }
     const price = buildPrice(world, me, type as BuildingTypeId);
-    if (pc.credits < price) {
-      say(`${buildName(type)}: costs ₡${price}, you have ₡${Math.floor(pc.credits)}`);
+    // Past the village, a little stays in hand for upkeep.
+    if (pc.credits < price + (at >= 1 ? 1000 : 0)) {
+      say(`${buildName(type)}: costs ₡${price}${at >= 1 ? ' (keep ₡1000 for upkeep)' : ''}, you have ₡${Math.floor(pc.credits)}`);
       return null;
     }
-    return { title, why, act: { kind: 'build', type } };
+    return toBuy(world, me, (BUILDINGS as Record<string, BuildingDef>)[type]?.econ?.materials ?? {}) ?? roomFor(type, { title, why, act: { kind: 'build', type } });
   };
+
+  /** Try these in turn: the first that can be ordered now and isn't being built already. */
+  const first = (...options: Array<[type: string, why: string]>): GuideNow | null => {
+    for (const [type, why] of options) {
+      if (site(type)) continue;
+      const o = order({ title: an(type), why, done: false, type });
+      if (o) return o;
+    }
+    return null;
+  };
+
+  // What holds the town back comes before the next step.
+  const works = (t: string) => mine.some((b) => b.type === t && b.complete);
+  if (!now && works('market')) {
+    const starved = (type: string, status: string) => mine.some((b) => b.type === type && b.complete && b.city?.status.startsWith(status));
+    // The Town Hall has two crews for the whole nation.
+    const idle = mine.filter((b) => !b.complete && b.city?.status === 'Waiting for a crew').length;
+    if (idle >= 2 + count('construction_office') * 2) now = first(['construction_office', `${idle} building sites are waiting for a crew. This adds three crews, so everything gets built faster.`]);
+    if (!now && works('food_plant') && starved('market', 'Empty')) {
+      const type = foodNext();
+      now = first([type, 'Your markets are running empty. Two farms or so keep each Food Plant busy.']);
+    }
+    if (!now && starved('water_tower', 'No water')) now = first([landSuits(world, me, 'pumping_station') ? 'pumping_station' : 'water_well', 'A Water Tower has no water to spread: it needs more pumped.']);
+    if (!now && pc.powerSupply > 0 && pc.powerDemand > pc.powerSupply * 0.9) now = first([powerChoice(world, me), `Your ${Math.round(pc.powerSupply)} MW are nearly used up, and houses without power shrink.`]);
+  }
 
   for (const s of steps) {
     if (s.done) continue;
@@ -277,14 +359,33 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
     now = order(s);
     if (now) now.step = s.title;
   }
-  // Nothing left to order in this chapter but waiting: help the houses grow meanwhile.
-  if (!now && at >= 2) {
+  // Nothing left to order in this chapter but waiting: put idle stock, hands and money to work meanwhile.
+  if (!now && at >= 1) {
+    const spare = (Object.keys(KEEP) as GoodId[]).find((g) => get(pc.stockpile, g) > KEEP[g]! + 20 && (pc.trade[g]?.export ?? -1) < 0 && !pc.trade[g]?.import);
+    if (spare) {
+      const name = GOODS[spare].name.toLowerCase();
+      now = { title: `Sell your spare ${name}`, why: `${Math.floor(get(pc.stockpile, spare))} in stock. Keep ${KEEP[spare]} for yourself and export the rest: it brings money all year. Change it any time under 🚢.`, act: { kind: 'trade', good: spare, import: 0, export: KEEP[spare]! } };
+    }
+  }
+  if (!now && at >= 1) {
+    const hands = sumTiers(pc.workforce) - sumTiers(pc.employed);
+    if (hands > Math.max(4, sumTiers(pc.workforce) * 0.06)) {
+      const wood = count('logging_camp') <= count('sawmill') * 1.3 ? 'logging_camp' : 'sawmill';
+      const stone = count('quarry') <= count('cement_works') * 1.3 ? 'quarry' : 'cement_works';
+      const why = `${hands} people have no work. Making more to eat, build with and sell is what raises your GDP.`;
+      // The chain furthest behind first: about 8 parts food, 5 wood, 3 stone.
+      const chains: Array<[number, string]> = [[(count('farm') + count('food_plant')) / 8, foodNext()], [(count('logging_camp') + count('sawmill')) / 5, wood]];
+      if (pc.powerSupply > 0 && landSuits(world, me, 'quarry')) chains.push([(count('quarry') + count('cement_works')) / 3, stone]);
+      now = first(...chains.sort((a, b) => a[0] - b[0]).map(([, type]): [string, string] => [type, why]));
+    }
+  }
+  if (!now && at >= 1) {
     const g = growthNeed(world, me);
     const type = g && NEED_BUILDS[g.need];
     if (g && type && g.houses >= 3) {
       now = order({ title: `Build a ${buildName(type)}`.replace(/ a ([AEIO])/, ' an $1'), why: `${g.houses} houses lack ${g.need} to grow further. Bigger houses bring technicians, taxes and GDP.`, done: false, type });
     } else if (!mine.some((b) => b.type === 'house' && !b.complete)) {
-      now = { title: 'Build more houses', why: 'Your houses have what they need: more of them bring more workers, taxes and GDP.', act: { kind: 'houses' } };
+      now = roomFor('house', { title: 'Build more houses', why: 'Your houses have what they need: more of them bring more workers, taxes and GDP.', act: { kind: 'houses' } });
     }
   }
   return { chapter: name, at: at + 1, of: all.length, done: steps.filter((s) => s.done).length, steps: steps.length, now, waiting: waiting.slice(0, 3), next };

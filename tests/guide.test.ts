@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { suggestRoad, suggestSites } from '../src/ai/cityBot.ts';
+import { suggestRoad, suggestSites, suggestStreets } from '../src/ai/cityBot.ts';
 import type { BuildingTypeId } from '../src/data/buildings.ts';
 import { sumTiers } from '../src/data/goods.ts';
 import { createCity } from '../src/sim/city/index.ts';
@@ -36,6 +36,25 @@ test('a building without a road is the first thing to see to', () => {
   assert.notEqual(guide(world, 0).now?.act.kind, 'connect');
 });
 
+test('out of concrete with no power to make any: the guide says to import it, and it arrives without a port', () => {
+  const world = createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations: 0, gradual: true });
+  const hall = world.buildings[0]!;
+  const pc = world.city!.players[0]!;
+  for (const type of ['cement_works', 'oil_well'] as const) pc.unlocked = [...(pc.unlocked ?? []), type, 'power_plant'];
+  world.step([{ kind: 'road', player: 0, tiles: firstStreet(world, 0) }]);
+  hall.city!.stock.concrete = 0;
+  const [x, y] = suggestSites(world, 0, 'power_plant')[0]!;
+  world.step([{ kind: 'place', player: 0, building: 'power_plant', tx: x, ty: y }]);
+  for (let i = 0; i < 30; i++) world.step();
+  const act = guide(world, 0).now!.act;
+  assert.ok(act.kind === 'trade' && act.good === 'concrete' && act.import >= 20, JSON.stringify(act));
+  world.step([{ kind: 'tradeRule', player: 0, good: act.good, import: act.import, export: act.export }]);
+  assert.notEqual(guide(world, 0).now?.act.kind, 'trade', 'ordered once');
+  const plant = world.buildings.find((b) => b.type === 'power_plant')!;
+  for (let i = 0; i < 15 * 180 && !plant.complete; i++) world.step();
+  assert.ok(plant.complete, plant.city!.status);
+});
+
 for (const [seed, biome] of [[7, 'temperate'], [101, 'arid']] as const) {
   test(`a player who only does what the guide says gets a powered town (${biome})`, () => {
     const world = createCity({ seed, size: 256, biome, cityStates: 0, nations: 0, gradual: true });
@@ -49,6 +68,8 @@ for (const [seed, biome] of [[7, 'temperate'], [101, 'arid']] as const) {
         if (label && !seen.at(-1)?.endsWith(label.split(': ')[1]!)) seen.push(label);
         if (act?.kind === 'street') cmds.push({ kind: 'road', player: 0, tiles: firstStreet(world, 0) });
         else if (act?.kind === 'houses') cmds.push({ kind: 'placeMany', player: 0, building: 'house', spots: suggestSites(world, 0, 'house', 4) });
+        else if (act?.kind === 'streets') cmds.push({ kind: 'road', player: 0, tiles: suggestStreets(world, 0) });
+        else if (act?.kind === 'trade') cmds.push({ kind: 'tradeRule', player: 0, good: act.good, import: act.import, export: act.export });
         else if (act?.kind === 'connect') cmds.push({ kind: 'road', player: 0, tiles: suggestRoad(world, 0, world.getBuilding(act.building)!)! });
         else if (act?.kind === 'build') {
           const at = suggestSites(world, 0, act.type as BuildingTypeId)[0];

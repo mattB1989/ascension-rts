@@ -22,7 +22,7 @@ import { POLICIES, policyCost, policyOf, policyProblem, type PolicyArea } from '
 import { drought, smogIndex, sunlight, weather } from '../sim/city/energy.ts';
 import { INTEL, latestReport, reportPrice, reportProblem, sabotageProblem, type IntelReport } from '../sim/city/intel.ts';
 import type { Sound } from './sound.ts';
-import { PERSONALITIES, suggestRoad, suggestSites } from '../ai/cityBot.ts';
+import { PERSONALITIES, suggestRoad, suggestSites, suggestStreets } from '../ai/cityBot.ts';
 import { UNITS, type UnitTypeId } from '../data/units.ts';
 import { armyCap, atWar, recruitPrice, recruitProblem } from '../sim/city/military.ts';
 import { GOOD_IDS, GOODS, sumTiers, TIERS, type GoodId } from '../data/goods.ts';
@@ -901,7 +901,9 @@ export class CityHud {
     switch (act.kind) {
       case 'street': return b('guide-do', 'street', '✨ Lay it for me', true) + b('build', 'road', 'Draw it myself');
       case 'houses': return b('guide-do', 'houses', '✨ Build 4 for me', true) + b('build', 'house', 'Place them myself');
+      case 'streets': return b('guide-do', 'streets', '✨ Lay them for me', true) + b('build', 'road', 'Draw them myself');
       case 'connect': return b('guide-do', `connect:${act.building}`, '✨ Lay the road', true) + b('build', 'road', 'Draw it myself');
+      case 'trade': return b('guide-do', `trade:${act.good}:${act.import}:${act.export}`, act.import > 0 ? `✨ Import up to ${act.import}` : `✨ Sell above ${act.export}`, true) + b('panel', 'trade', 'Open trade');
       case 'panel': return b('panel', act.panel, 'Open', true);
       case 'build': return act.type === 'road' ? b('build', 'road', 'Draw a road', true) : b('guide-show', act.type, '✨ Show me where', true) + b('build', act.type, 'Choose a spot myself');
     }
@@ -911,8 +913,10 @@ export class CityHud {
   private guideDo(arg: string): void {
     const w = this.world;
     const player = this.game.humanPlayer;
-    const [what, id] = arg.split(':');
-    if (what === 'houses') {
+    const [what, id, imp, exp] = arg.split(':');
+    if (what === 'trade') {
+      this.game.issue({ kind: 'tradeRule', player, good: id as GoodId, import: Number(imp), export: Number(exp) });
+    } else if (what === 'houses') {
       const spots = suggestSites(w, player, 'house', 4);
       if (!spots.length) this.toast('No room along your streets: draw another one (R)');
       else {
@@ -921,7 +925,7 @@ export class CityHud {
       }
     } else {
       const b = id ? w.getBuilding(Number(id)) : undefined;
-      const tiles = what === 'street' ? firstStreet(w, player) : b ? suggestRoad(w, player, b) : null;
+      const tiles = what === 'street' ? firstStreet(w, player) : what === 'streets' ? suggestStreets(w, player) : b ? suggestRoad(w, player, b) : null;
       if (!tiles?.length) this.toast('No way found: draw the road yourself (R)');
       else this.game.issue({ kind: 'road', player, tiles });
       const at = b ?? w.buildings.find((x) => x.owner === player && x.type === 'town_hall');

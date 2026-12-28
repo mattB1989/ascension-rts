@@ -466,6 +466,12 @@ export function suggestSites(world: World, player: number, type: BuildingTypeId,
   return out;
 }
 
+/** The next streets for a town with no room left along its roads (empty: no land left for any). */
+export function suggestStreets(world: World, player: number): Array<[number, number]> {
+  const g = growGrid(world, newBot(player));
+  return g?.kind === 'road' ? g.tiles : [];
+}
+
 /** A road from a building to the player's own network (null: no way found). */
 export function suggestRoad(world: World, player: number, b: Building): Array<[number, number]> | null {
   const th = hall(world, player);

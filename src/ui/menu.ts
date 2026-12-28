@@ -108,7 +108,7 @@ export function showMenu(root: HTMLElement): void {
   }
   let gradual = true;
   const grad = el('div', 'seg');
-  for (const [label, v, hint] of [['Gradual', true, 'buildings unlock as you grow'], ['Everything', false, 'all Modern buildings at once']] as const) {
+  for (const [label, v, hint] of [['Gradual', true, 'buildings unlock as you grow, for rivals too'], ['Everything', false, 'all Modern buildings at once']] as const) {
     const b = el('button', `btn ${v === gradual ? 'active' : ''}`, `${label} <small>${hint}</small>`);
     b.addEventListener('click', () => {
       gradual = v;

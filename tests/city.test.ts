@@ -1125,9 +1125,22 @@ test('gradual unlocks: buildings open up as the town grows, and each is announce
   }
   assert.equal(cityBuildProblem(world, 0, 'sawmill'), null);
   assert.equal(events.filter((t) => t.includes('Sawmill')).length, 1, 'announced once');
-  // Without the option, everything Modern is open (AI nations and older games).
+  // Without the option, everything Modern is open (and in older games).
   const open = createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations: 0 });
   assert.equal(cityBuildProblem(open, 0, 'iron_mine'), null);
+});
+
+test('gradual unlocks hold for rival nations, who still get a powered town; city-states are exempt', async () => {
+  const { cityBuildProblem } = await import('../src/sim/city/place.ts');
+  const world = createCity({ seed: 100, size: 256, biome: 'temperate', nations: 1, gradual: true });
+  const city = world.city!;
+  const nation = world.players.find((p) => p.role === 'nation')!.id;
+  assert.ok(city.players[nation]!.gradual);
+  for (const p of world.players) if (p.role === 'cityState') assert.ok(!city.players[p.id]!.gradual);
+  assert.match(cityBuildProblem(world, nation, 'power_plant') ?? '', /Unlocks with/);
+  const plant = () => world.buildings.some((b) => b.owner === nation && b.complete && (b.type === 'power_plant' || b.type === 'hydro_plant'));
+  for (let i = 0; i < 15 * 120 * 12 && !plant(); i++) world.step();
+  assert.ok(plant(), 'a power or hydro plant within twelve years');
 });
 
 test('war pays: spoils when a seat falls, reparations from the weaker side at peace, domination counts conquests', async () => {

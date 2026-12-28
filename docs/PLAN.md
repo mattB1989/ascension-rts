@@ -162,6 +162,16 @@ fixing. Letting Expansionists expand with ₡2,800 instead of ₡4,000 (branch
 were eliminated more often (12 → 17); not kept. Judge future balance changes the same way
 (48 rotation games, `CACHE=dir`, ~2.5 h on 10 processes).
 
+**Rivals under gradual unlocks** (the player's rule; `GRADUAL=1` in the tournament). The AI builds
+what opens a locked building instead of waiting for it, no longer orders a locked regional office
+every turn (which froze two nations in the sample at 64 people), and land without a usable quarry
+site doesn't lock cement. 15 years, 16 games each way: population 915 against 883 without locks,
+every nation gets a power or hydro plant (year ~7 instead of ~2), 3 of 64 stall (4 without locks).
+48 rotation games × 70 years: Traders 13, Builders 12, Expansionists 10, Warlords 13 wins; GDP share
+24 / 23 / 18 / 27%; regions 2.8 / 2.6 / 2.0 / 3.3; eliminated 20 / 19 / 22 / 16 times. Digital first
+reached ~1966, Nano ~1977 (47 of 48), Space ~1990 (35 of 48). Wins are within noise; to watch:
+Expansionists hold the fewest regions and the smallest share (2.7 regions and 21% before).
+
 ---
 
 ## 5. Milestones

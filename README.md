@@ -70,7 +70,8 @@ original **Twin Shores** skirmish.
   town starts with roads, cottages, farms, fishing, logging and wells; each step opens the next
   (a logging camp → the sawmill, people → the market, a market → police and warehouses, oil →
   power, and power → iron mines, steel and refineries: better mines need the grid). The build bar
-  shows what is open plus the next two to come, and each unlock is announced.
+  shows what is open plus the next two to come, and each unlock is announced. Rival nations play
+  by the same rule.
 - **Energy that behaves like energy** (📜): oil plants run on demand but their smoke kills (deaths
   each year, fewer with clinics); wind farms and (Digital) solar farms are free and clean but come
   and go with a shared weather — no sun at night, calm overcast spells — so without dams (whose

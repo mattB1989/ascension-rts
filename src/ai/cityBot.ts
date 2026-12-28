@@ -1019,6 +1019,8 @@ function expand(world: World, bot: BotState): Command[] {
   const map = world.map;
   const city = world.city!;
   if (world.buildings.some((b) => b.owner === p && b.type === 'regional_office' && !b.complete)) return [];
+  // Locked still: ordering one every turn would stop everything else.
+  if (unlockProblem(world, p, 'regional_office')) return [];
   const th = hall(world, p);
   if (!th) return [];
   const mine = map.regions.filter((r) => city.regionOwner[r.id] === p);

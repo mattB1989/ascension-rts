@@ -258,7 +258,7 @@ export interface CityOptions {
   victory?: boolean;
   /** Spectator: an AI nation plays your seat too. */
   spectate?: boolean;
-  /** Gradual unlocks for your seat: buildings open up as the town grows (see unlocks.ts). */
+  /** Gradual unlocks for you and the rival nations: buildings open up as the town grows (see unlocks.ts). */
   gradual?: boolean;
   /** A scenario (see scenarios.ts): its starting situation and goal. */
   scenario?: string;
@@ -274,7 +274,7 @@ export function createCity(opts: CityOptions): World {
   const map = generateMap({ seed: opts.seed, size: opts.size, biome: opts.biome, starts: 1 + nations + states });
   const world = startCity(map, opts.seed, states, nations, opts.difficulty ?? 'normal');
   world.city!.victory.on = opts.victory ?? true;
-  if (opts.gradual && !opts.spectate) world.city!.players[0]!.gradual = true;
+  if (opts.gradual) for (const p of world.players) if (p.id === 0 || p.role === 'nation') world.city!.players[p.id]!.gradual = true;
   const scenario = scenarioById(opts.scenario);
   if (scenario) applyScenario(world, scenario);
   if (opts.spectate) {

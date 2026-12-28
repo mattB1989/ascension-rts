@@ -84,7 +84,10 @@ function met(world: World, player: number, n: Need): boolean {
   if ('pop' in n) return sumTiers(pc.population) >= n.pop;
   if ('technicians' in n) return pc.population[1] >= n.technicians;
   // A building the land has no place for can't hold back what follows it (no stone: cement from bought stone).
-  return world.buildings.some((b) => b.owner === player && b.complete && n.built.includes(b.type)) || !n.built.some((t) => landSuits(world, player, t));
+  if (world.buildings.some((b) => b.owner === player && b.complete && n.built.includes(b.type))) return true;
+  // (AI players also know where they looked and found no spot.)
+  const noLand = world.city!.bots.find((b) => b.player === player)?.noLand;
+  return !n.built.some((t) => landSuits(world, player, t) && !noLand?.includes(t));
 }
 
 /** Why `type` is still locked for this player (null: unlocked, or gradual unlocks are off). */

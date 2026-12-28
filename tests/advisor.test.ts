@@ -7,6 +7,7 @@ import { unsupplied } from '../src/sim/city/military.ts';
 import { unlockProblem } from '../src/sim/city/unlocks.ts';
 import { suggestSites } from '../src/ai/cityBot.ts';
 import { advise } from '../src/ui/advisor.ts';
+import { settlers } from '../src/ui/population.ts';
 
 const town = (nations = 0) => createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations, gradual: true });
 const says = (w: ReturnType<typeof town>, re: RegExp) => advise(w, 0).some((a) => re.test(a.text));
@@ -22,6 +23,28 @@ test('only the workforce counts as jobless', () => {
   assert.ok(says(world, /62 jobs unfilled/));
   pc.employed = [70, 0, 0, 0];
   assert.ok(says(world, /^30 people are out of work/));
+});
+
+test('says why nobody moves in: no jobs, unhappy homes, or full houses', () => {
+  const world = town();
+  const pc = world.city!.players[0]!;
+  world.step([{ kind: 'road', player: 0, tiles: [...Array(20).keys()].map((k) => [world.buildings[0]!.tx + k, world.buildings[0]!.ty + 5] as [number, number]) }]);
+  const homes = suggestSites(world, 0, 'house', 5).map(([x, y]) => addCityBuilding(world, 'house', 0, x, y, true));
+  for (let i = 0; i < 15; i++) world.step();
+  for (const h of homes) Object.assign(h.city!, { residents: 5, happiness: 0.6 });
+  pc.population = [25, 0, 0, 0];
+  pc.workforce = [12, 0, 0, 0];
+  pc.jobs = [6, 0, 0, 0];
+  pc.employed = [6, 0, 0, 0];
+  assert.equal(settlers(world, 0).stop, 'jobs');
+  assert.ok(says(world, /Nobody moves in: no free jobs \(6 of 12 workers idle\)/));
+  pc.jobs = [20, 0, 0, 0];
+  assert.equal(settlers(world, 0).stop, null);
+  for (const h of homes) Object.assign(h.city!, { happiness: 0.2, pollution: 1 });
+  assert.equal(settlers(world, 0).stop, 'unhappy');
+  assert.match(settlers(world, 0).why, /smoke/);
+  for (const h of homes) h.city!.residents = 8;
+  assert.equal(settlers(world, 0).stop, 'full');
 });
 
 test('storage covering a gap is not a power shortage; a dark building is', () => {

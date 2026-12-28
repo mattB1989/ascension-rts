@@ -13,6 +13,7 @@ import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
 import { get } from '../sim/city/state.ts';
 import type { World } from '../sim/world.ts';
 import { buildName, powerChoice } from './buildGuide.ts';
+import { settlers } from './population.ts';
 
 export type AdviceAction = { kind: 'build'; type: string } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number };
 
@@ -153,11 +154,14 @@ export function advise(world: World, me: number): Advice[] {
   const unemployed = workforce - sumTiers(pc.employed);
   const vacancies = sumTiers(pc.jobs) - sumTiers(pc.employed);
   const techIdle = pc.workforce[1] - pc.employed[1];
-  if (pop > 60 && unemployed > Math.max(5, workforce * 0.12)) {
+  const coming = settlers(world, me);
+  if (coming.stop === 'jobs') out.push({ severity: 3, icon: '🏭', text: coming.text, why: coming.why, action: { kind: 'build', type: has('farm') && !has('food_plant') ? 'food_plant' : 'farm' }, label: 'Build a workplace' });
+  else if (coming.stop === 'unhappy') out.push({ severity: 3, icon: '🏚', text: coming.text, why: coming.why });
+  if (coming.stop !== 'jobs' && pop > 60 && unemployed > Math.max(5, workforce * 0.12)) {
     if (techIdle > unemployed / 2) out.push({ severity: 2, icon: '🏭', text: `${unemployed} people are out of work, mostly technicians`, why: 'Technicians want skilled jobs: steel mills, refineries, power plants, research institutes, schools and clinics.', action: { kind: 'build', type: has('steel_mill') ? 'research_institute' : 'steel_mill' }, label: has('steel_mill') ? 'Build Institute' : 'Build Steel Mill' });
     else out.push({ severity: 2, icon: '🏭', text: `${unemployed} people are out of work`, why: 'Jobless people are unhappy and pay less: build industry (a sawmill, a quarry, a food plant) near the houses.', action: { kind: 'build', type: has('sawmill') ? 'quarry' : 'sawmill' }, label: has('sawmill') ? 'Build Quarry' : 'Build Sawmill' });
   }
-  else if (vacancies > Math.max(12, sumTiers(pc.jobs) * 0.25)) out.push({ severity: 2, icon: '🏠', text: `${vacancies} jobs unfilled`, why: 'Farms and factories run short-handed: line more streets with houses.', action: { kind: 'build', type: 'house' }, label: 'Build Houses' });
+  else if (coming.room < vacancies && vacancies > Math.max(12, sumTiers(pc.jobs) * 0.25)) out.push({ severity: 2, icon: '🏠', text: `${vacancies} jobs unfilled`, why: 'Farms and factories run short-handed: line more streets with houses.', action: { kind: 'build', type: 'house' }, label: 'Build Houses' });
 
   // Construction waiting for a material nobody makes enough of.
   const waiting: Record<string, number> = {};

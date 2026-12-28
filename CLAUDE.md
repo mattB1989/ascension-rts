@@ -10,6 +10,8 @@ Keep README and PLAN up to date with every change that players or balance would 
 - Node 24 (`.nvmrc`, same as CI). Distro Node builds may lack TypeScript stripping
   (`ERR_NO_TYPESCRIPT`, every test fails): use nvm's Node, e.g. `nvm use`.
 - `npm install`, then `npm run dev` (Vite) to play at http://localhost:5173
+- `npm run inspect` reports on the game open in the browser on the dev server (read only; `-- --save f.json` keeps it).
+  The dev server doesn't reload the page on code changes (that would restart the player's game): reload by hand.
 - `npm run typecheck` (three tsconfigs: app, sim, node tools)
 - `npm test` (node:test, no browser; must stay green)
 - `npm run docs` regenerates `docs/TECH_TREE.md` from the data; a test fails if it is stale,

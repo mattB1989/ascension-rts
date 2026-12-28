@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { devInspect } from './tools/dev-inspect.ts';
 
 // Two build modes:
 //   npm run build         -> dist/        static site + service worker (installable, plays offline)
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
     plugins: single
       ? [viteSingleFile()]
       : [
+          devInspect(),
           VitePWA({
             registerType: 'autoUpdate',
             injectRegister: 'auto',

@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // Entry point: pick the game from the URL (or show the start menu), build the
 // world, the renderer and the UI, then run the loop.
 //
@@ -216,6 +217,13 @@ function start(world: World, uiRoot: HTMLElement, params: URLSearchParams, recor
 
   // Expose for debugging and automated play-testing.
   (window as unknown as { ascension: unknown }).ascension = { world, game, renderer, selection, input };
+
+  // On the local dev server: hand the game to `npm run inspect` when it asks (tools/dev-inspect.ts).
+  if (import.meta.hot) {
+    import.meta.hot.on('ascension:inspect', () => {
+      void Promise.all([import('./sim/codec.ts'), import('./sim/save.ts')]).then(([{ encode }, { snapshot }]) => fetch('/__inspect', { method: 'POST', body: encode(snapshot(world, 'inspect')) }));
+    });
+  }
 
   let last = performance.now();
   const frame = (now: number) => {

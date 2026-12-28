@@ -558,6 +558,16 @@ function constructionStatus(b: Building, world: World): string {
 // ---------------------------------------------------------------------------
 // Households
 
+/** Happiness a house needs for people to move in. */
+export const SETTLER_MOOD = 0.35;
+
+/** Settlers come for work: they move in while there are jobs, or while few are out of work. */
+export function settlersWanted(pc: PlayerCity): boolean {
+  const wf = sumTiers(pc.workforce);
+  const idle = wf > 0 ? 1 - sumTiers(pc.employed) / wf : 0;
+  return sumTiers(pc.jobs) > sumTiers(pc.employed) || idle < 0.12 || sumTiers(pc.population) < 24;
+}
+
 function households(world: World): void {
   const city = world.city!;
   let happySum = new Array(city.players.length).fill(0);
@@ -567,8 +577,7 @@ function households(world: World): void {
     return wf > 0 ? 1 - sumTiers(pc.employed) / wf : 0;
   });
   const smogNow = city.players.map((_, i) => smogIndex(world, i));
-  // Settlers come for work: they move in while there are jobs, or while few are out of work.
-  const attractive = city.players.map((pc, i) => sumTiers(pc.jobs) > sumTiers(pc.employed) || unemployment[i]! < 0.12 || sumTiers(pc.population) < 24);
+  const attractive = city.players.map(settlersWanted);
   for (const h of world.buildings) {
     const c = h.city;
     if (!c || h.type !== 'house' || !h.complete) continue;
@@ -633,7 +642,7 @@ function households(world: World): void {
     if (c.access < 0) c.growth -= 0.2;
     else if (c.residents > cap) c.growth -= 0.5;
     else if (happy < 0.25) c.growth -= 0.1;
-    else if (c.residents < cap && happy >= 0.35 && attractive[h.owner]) c.growth += 0.15 + 0.25 * happy;
+    else if (c.residents < cap && happy >= SETTLER_MOOD && attractive[h.owner]) c.growth += 0.15 + 0.25 * happy;
     if (c.growth >= 1 || c.growth <= -1) {
       const d = Math.trunc(c.growth);
       c.residents = Math.max(0, Math.min(Math.max(cap, c.residents), c.residents + d));

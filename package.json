@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.sim.json && tsc -p tsconfig.node.json",
     "test": "node --experimental-strip-types --no-warnings --test \"tests/**/*.test.ts\"",
+    "inspect": "node --experimental-strip-types --no-warnings tools/inspect.ts",
     "docs": "node --experimental-strip-types --no-warnings tools/gen-docs.ts"
   },
   "dependencies": {

@@ -18,6 +18,7 @@ import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
 import type { Building } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { buildName, firstStep, landSuits, powerChoice } from './buildGuide.ts';
+import { settlers } from './population.ts';
 
 /** What the guide's button does. */
 export type GuideAct =
@@ -229,6 +230,7 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
   };
   const site = (type: string) => mine.find((b) => b.type === type && !b.complete);
   const homes = mine.filter((b) => b.type === 'house').length;
+  const coming = settlers(world, me);
 
   const cut = unconnected(world, me);
   if (cut) {
@@ -277,7 +279,7 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
         // Room for them already: they are moving in.
         const room = mine.some((b) => b.type === 'house' && b.city && (!b.complete || b.city.residents < 7));
         if (room) {
-          say(`${sumTiers(pc.population)} people: settlers are moving in`);
+          say(coming.stop === 'jobs' || coming.stop === 'unhappy' ? coming.text : `${sumTiers(pc.population)} people: settlers are moving in`);
           return null;
         }
       }
@@ -330,7 +332,17 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
     return null;
   };
 
+  /** More work, in the chain furthest behind: about 8 parts food, 5 wood, 3 stone. */
+  const workplace = (why: string): GuideNow | null => {
+    const wood = count('logging_camp') <= count('sawmill') * 1.3 ? 'logging_camp' : 'sawmill';
+    const stone = count('quarry') <= count('cement_works') * 1.3 ? 'quarry' : 'cement_works';
+    const chains: Array<[number, string]> = [[(count('farm') + count('food_plant')) / 8, foodNext()], [(count('logging_camp') + count('sawmill')) / 5, wood]];
+    if (pc.powerSupply > 0 && landSuits(world, me, 'quarry')) chains.push([(count('quarry') + count('cement_works')) / 3, stone]);
+    return first(...chains.sort((a, b) => a[0] - b[0]).map(([, type]): [string, string] => [type, why]));
+  };
+
   // What holds the town back comes before the next step.
+  if (!now && coming.stop === 'jobs') now = workplace(`${coming.text}. ${coming.why}`);
   const works = (t: string) => mine.some((b) => b.type === t && b.complete);
   if (!now && works('market')) {
     const starved = (type: string, status: string) => mine.some((b) => b.type === type && b.complete && b.city?.status.startsWith(status));
@@ -370,13 +382,7 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
   if (!now && at >= 1) {
     const hands = sumTiers(pc.workforce) - sumTiers(pc.employed);
     if (hands > Math.max(4, sumTiers(pc.workforce) * 0.06)) {
-      const wood = count('logging_camp') <= count('sawmill') * 1.3 ? 'logging_camp' : 'sawmill';
-      const stone = count('quarry') <= count('cement_works') * 1.3 ? 'quarry' : 'cement_works';
-      const why = `${hands} people have no work. Making more to eat, build with and sell is what raises your GDP.`;
-      // The chain furthest behind first: about 8 parts food, 5 wood, 3 stone.
-      const chains: Array<[number, string]> = [[(count('farm') + count('food_plant')) / 8, foodNext()], [(count('logging_camp') + count('sawmill')) / 5, wood]];
-      if (pc.powerSupply > 0 && landSuits(world, me, 'quarry')) chains.push([(count('quarry') + count('cement_works')) / 3, stone]);
-      now = first(...chains.sort((a, b) => a[0] - b[0]).map(([, type]): [string, string] => [type, why]));
+      now = workplace(`${hands} people have no work. Making more to eat, build with and sell is what raises your GDP.`);
     }
   }
   if (!now && at >= 1) {
@@ -384,7 +390,7 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
     const type = g && NEED_BUILDS[g.need];
     if (g && type && g.houses >= 3) {
       now = order({ title: `Build a ${buildName(type)}`.replace(/ a ([AEIO])/, ' an $1'), why: `${g.houses} houses lack ${g.need} to grow further. Bigger houses bring technicians, taxes and GDP.`, done: false, type });
-    } else if (!mine.some((b) => b.type === 'house' && !b.complete)) {
+    } else if (coming.stop === 'full' && !mine.some((b) => b.type === 'house' && !b.complete)) {
       now = roomFor('house', { title: 'Build more houses', why: 'Your houses have what they need: more of them bring more workers, taxes and GDP.', act: { kind: 'houses' } });
     }
   }

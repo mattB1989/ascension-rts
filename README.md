@@ -86,7 +86,7 @@ original **Twin Shores** skirmish.
 - **Guide (🧭)**: with nothing selected, a card gives you one thing to do now and says why, in chapters from the
   first street to the ways to win. *Show me where* picks a good spot and you click to build; streets, houses and
   missing roads can be laid for you. It says when to import a material you can't make yet (a cement works needs
-  power, and a power plant concrete), sell spare stock, add crews or streets, and put idle people to work. It lists what is on its way (and what it waits for), and any step can be skipped.
+  power, and a power plant concrete), why nobody moves in (no free jobs, unhappy homes, full houses), sell spare stock, add crews or streets, and put idle people to work. It lists what is on its way (and what it waits for), and any step can be skipped.
 - **Advisor**: below the guide, your top priorities right now (power shortage, food, water,
   jobs, services, money, stalled construction, the next age, threats), each with the reason and a
   button that picks the building to place. It warns of nations about to attack, troops out of supply and

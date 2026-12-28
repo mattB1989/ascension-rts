@@ -27,7 +27,7 @@ import { UNITS, type UnitTypeId } from '../data/units.ts';
 import { armyCap, atWar, recruitPrice, recruitProblem } from '../sim/city/military.ts';
 import { GOOD_IDS, GOODS, sumTiers, TIERS, type GoodId } from '../data/goods.ts';
 import type { Game } from '../game.ts';
-import { houseCapacity, gameMonth, gameYear } from '../sim/city/economy.ts';
+import { houseCapacity, gameMonth, gameYear, settlersWanted } from '../sim/city/economy.ts';
 import { stockTotal } from '../sim/city/logistics.ts';
 import { automated, get, jobsOf } from '../sim/city/state.ts';
 import { buyPrice, OVERLAND, sellPrice } from '../sim/city/trade.ts';
@@ -41,6 +41,7 @@ import type { Selection } from './selection.ts';
 import { setOverlay } from '../render/fog.ts';
 import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, siteOverlay, type OverlayKind, type OverlayMark, type OverlayResult } from './overlays.ts';
 import { firstStreet, guide, type Guide, type GuideAct } from './guide.ts';
+import { capacity } from './population.ts';
 import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -721,14 +722,20 @@ export class CityHud {
     const spent = src ? src.construction : cur.construction;
     const wf = sumTiers(pc.workforce);
     const work = `Workforce ${wf}: ${sumTiers(pc.employed)} employed, ${wf - sumTiers(pc.employed)} looking for work. Jobs open: ${TIERS.map((t) => [t.name, pc.jobs[t.id] - pc.employed[t.id]] as const).filter(([, n]) => n > 0).map(([n, k]) => `${k} for ${n.toLowerCase()}`).join(', ') || 'none'}`;
+    const cap = capacity(this.world, this.game.humanPlayer);
+    const employed = sumTiers(pc.employed);
+    const soon = (n: number, what: string) => (n ? ` (+${n} ${what} being built)` : '');
+    const room = `Your houses hold ${cap.places} people as they are now${soon(cap.placesSoon, 'in houses')}; they hold more once they grow. Your jobs attract about ${cap.jobsFor}. ${cap.places + cap.placesSoon > cap.jobsFor ? 'To grow, build workplaces, not houses.' : 'To grow, build houses.'}`;
+    const noJobs = !settlersWanted(pc);
     const wars = this.world.players.filter((p) => p.id !== this.game.humanPlayer && atWar(this.world, this.game.humanPlayer, p.id)).map((p) => p.name);
     const next = nextAge(this.world, this.game.humanPlayer);
-    const s = [wars.join(','), Math.round(pc.weariness * 100), pc.age, next?.ready, Math.floor(pc.credits), Math.round(net), pop, pc.population.join(','), happy, Math.round(pc.powerSupply), Math.round(pc.powerDemand), powerShort, onStore, work, Math.round(spent), date, this.game.paused, this.game.timeScale].join('|');
+    const s = [wars.join(','), Math.round(pc.weariness * 100), pc.age, next?.ready, Math.floor(pc.credits), Math.round(net), pop, pc.population.join(','), happy, Math.round(pc.powerSupply), Math.round(pc.powerDemand), powerShort, onStore, work, room, cap.jobs, cap.jobsSoon, Math.round(spent), date, this.game.paused, this.game.timeScale].join('|');
     if (s === this.lastTop) return;
     this.lastTop = s;
     this.topRes.innerHTML = `
       <span class="res" title="Credits. Running balance: ${sign(net)} a year before construction. Construction ${src ? 'last year' : 'so far this year'}: ₡${fmt(spent)} (₡ Budget has both)"><b class="c-credit">₡</b> ${fmt(pc.credits)} <small class="${net >= 0 ? 'pos' : 'neg'}">${sign(net)}/yr running</small></span>
-      <span class="res" title="Population: ${TIERS.map((t) => `${t.name} ${pc.population[t.id]}`).join(', ')}. ${esc(work)}"><b>👥</b> ${fmt(pop)} <small>${TIERS.filter((t) => t.id <= 1 || pc.population[t.id] > 0 || pc.age >= t.id - 1).map((t) => `${pc.population[t.id]}${t.short}`).join(' · ')}</small></span>
+      <span class="res" title="Population: ${TIERS.map((t) => `${t.name} ${pc.population[t.id]}`).join(', ')}. ${esc(room)}"><b>👥</b> ${fmt(pop)}/${fmt(cap.places)} <small>${TIERS.filter((t) => t.id <= 1 || pc.population[t.id] > 0 || pc.age >= t.id - 1).map((t) => `${pc.population[t.id]}${t.short}`).join(' · ')}</small></span>
+      <span class="res ${noJobs ? 'neg' : ''}" title="Jobs filled / jobs you have${soon(cap.jobsSoon, 'jobs')}. ${esc(work)}"><b>👷</b> ${fmt(employed)}/${fmt(cap.jobs)}<small> jobs</small></span>
       <span class="res ${happy < 40 ? 'neg' : ''}" title="Happiness"><b>${happy >= 60 ? '😊' : happy >= 40 ? '😐' : '😟'}</b> ${happy}%</span>
       <span class="res ${powerShort ? 'neg' : ''}" title="Power made / needed (MW)${powerShort ? `. ${Math.round(pc.powerDark ?? 0)} MW of buildings are without power` : onStore ? '. Storage covers the difference for now' : ''}"><b class="c-energy">${onStore ? '🔋' : '⚡'}</b> ${Math.round(pc.powerSupply)}<small>/${Math.round(pc.powerDemand)} MW</small></span>
       <span class="res res-age ${next?.ready ? 'pos' : ''}" title="${esc(AGE_NAMES[pc.age]!)}${next ? `: ${next.ready ? 'the next age is ready (🔬)' : 'see 🔬 for the next age'}` : ''}">🔬 ${esc(AGE_NAMES[pc.age]!.replace(' Age', ''))}${next?.ready ? ' ⬆' : ''}</span>
@@ -1496,7 +1503,7 @@ const CITY_HELP = `
   industry, trucks carry goods along roads, markets feed households, taxes pay for it all.</p>
   <ol class="howto">
     <li><b>Roads first</b> (🛣, <b>R</b>): every building needs one along its edge. Trucks and crews use them.</li>
-    <li><b>Houses</b>: settlers move in on their own while people are happy. Each house supplies workers.</li>
+    <li><b>Houses</b>: settlers move in on their own while people are happy and there are jobs. At the top, 👥 shows people / places in your houses and 👷 jobs filled / jobs you have: if houses stand empty, build workplaces.</li>
     <li><b>Wood</b>: a Logging Camp near forest and a Sawmill make lumber, the basic building material.
       Construction needs materials delivered by truck, then a crew from the Town Hall.</li>
     <li><b>Food</b>: a Farm (fertile river banks are best) and a Food Plant, or a Fishing Harbour; then a

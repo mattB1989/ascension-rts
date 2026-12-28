@@ -561,11 +561,15 @@ function constructionStatus(b: Building, world: World): string {
 /** Happiness a house needs for people to move in. */
 export const SETTLER_MOOD = 0.35;
 
+/** Settlers keep coming until this share of workers is idle, and always up to a first few people. */
+export const SETTLERS_IDLE = 0.12;
+export const SETTLERS_FIRST = 24;
+
 /** Settlers come for work: they move in while there are jobs, or while few are out of work. */
 export function settlersWanted(pc: PlayerCity): boolean {
   const wf = sumTiers(pc.workforce);
   const idle = wf > 0 ? 1 - sumTiers(pc.employed) / wf : 0;
-  return sumTiers(pc.jobs) > sumTiers(pc.employed) || idle < 0.12 || sumTiers(pc.population) < 24;
+  return sumTiers(pc.jobs) > sumTiers(pc.employed) || idle < SETTLERS_IDLE || sumTiers(pc.population) < SETTLERS_FIRST;
 }
 
 function households(world: World): void {

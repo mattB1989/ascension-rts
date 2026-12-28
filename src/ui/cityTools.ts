@@ -3,13 +3,14 @@
 // with the land-quality note for raw producers.
 
 import { buildingDef, type BuildingTypeId } from '../data/buildings.ts';
-import { GOODS, type GoodId } from '../data/goods.ts';
+import { GOODS, sumTiers, type GoodId } from '../data/goods.ts';
 import type { Game } from '../game.ts';
 import { buildPrice, cityBuildProblem, cityPlacementProblem, landYield } from '../sim/city/place.ts';
 import { roadProblem, roadTileCost } from '../sim/city/roads.ts';
 import { RAIL, railProblem } from '../sim/city/rail.ts';
 import { PIPE, pipeProblem } from '../sim/city/pipes.ts';
 import type { World } from '../sim/world.ts';
+import { capacity } from './population.ts';
 
 export type CityTool = 'road' | 'rail' | 'maglev' | 'pipe' | 'bulldoze';
 export type PlaceType = BuildingTypeId | CityTool;
@@ -126,8 +127,12 @@ export function previewLine(world: World, player: number, type: PlaceType, tiles
   const fineSet = new Set(fine.map(([x, y]) => `${x},${y}`));
   const shown: Array<[number, number]> = [];
   for (const [tx, ty] of spots) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) shown.push([tx + dx, ty + dy]);
+  // Empty houses don't bring people: say so before more are built.
+  const cap = capacity(world, player);
+  const empty = cap.places + cap.placesSoon - Math.floor(sumTiers(world.city!.players[player]!.population));
+  const spare = empty >= 16 && cap.places + cap.placesSoon > cap.jobsFor ? ` · ⚠ ${empty} places already empty: people come for jobs` : '';
   const okTile = (tx: number, ty: number) => fineSet.has(`${tx},${ty}`) || fineSet.has(`${tx - 1},${ty}`) || fineSet.has(`${tx},${ty - 1}`) || fineSet.has(`${tx - 1},${ty - 1}`);
-  return { tiles: shown, ok: okTile, valid: problem === null, problem, info: `${fine.length} house${fine.length === 1 ? '' : 's'} · ₡${cost}` };
+  return { tiles: shown, ok: okTile, valid: problem === null, problem, info: `${fine.length} house${fine.length === 1 ? '' : 's'} · ₡${cost}${spare}` };
 }
 
 export function previewBuilding(world: World, player: number, type: BuildingTypeId, tx: number, ty: number): { problem: string | null; info: string } {

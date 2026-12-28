@@ -7,7 +7,8 @@ import { unsupplied } from '../src/sim/city/military.ts';
 import { unlockProblem } from '../src/sim/city/unlocks.ts';
 import { suggestSites } from '../src/ai/cityBot.ts';
 import { advise } from '../src/ui/advisor.ts';
-import { settlers } from '../src/ui/population.ts';
+import { settlersWanted } from '../src/sim/city/economy.ts';
+import { capacity, settlers } from '../src/ui/population.ts';
 
 const town = (nations = 0) => createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations, gradual: true });
 const says = (w: ReturnType<typeof town>, re: RegExp) => advise(w, 0).some((a) => re.test(a.text));
@@ -116,4 +117,38 @@ test('water advice names something that can be built now, and is urgent only for
   assert.deepEqual(water().action, { kind: 'build', type: 'water_tower' });
   for (const h of homes) h.city!.level = 1;
   assert.equal(water().severity, 3);
+});
+
+test('room: places in houses, jobs, and how many people those jobs keep', () => {
+  const world = town();
+  const hall = world.buildings[0]!;
+  world.step([{ kind: 'road', player: 0, tiles: [...Array(30).keys()].map((k) => [hall.tx + k, hall.ty + 5] as [number, number]) }]);
+  const house = (done: boolean) => addCityBuilding(world, 'house', 0, ...suggestSites(world, 0, 'house')[0]!, done);
+  const homes = [...Array(10)].map(() => house(true));
+  house(false);
+  const mill = addCityBuilding(world, 'sawmill', 0, ...suggestSites(world, 0, 'sawmill')[0]!, false);
+  for (let i = 0; i < 15; i++) world.step();
+  const before = capacity(world, 0);
+  assert.equal(before.places, 80, 'ten cottages of 8');
+  assert.equal(before.placesSoon, 8);
+  assert.equal(before.jobsSoon, 6);
+  homes[0]!.city!.level = 1;
+  assert.equal(capacity(world, 0).places, 88, 'a house holds 16');
+  mill.complete = true;
+  for (let i = 0; i < 15; i++) world.step();
+  const after = capacity(world, 0);
+  assert.equal(after.jobs, before.jobs + 6);
+  assert.ok(after.jobsFor > before.jobsFor || after.jobsFor === 24);
+  // The rule settlers go by: at `jobsFor` people they stop coming, a little below it they still come.
+  const pc = world.city!.players[0]!;
+  const at = (people: number) => {
+    pc.population = [people, 0, 0, 0];
+    pc.workforce = [people / 2, 0, 0, 0];
+    pc.jobs = [40, 0, 0, 0];
+    pc.employed = [Math.min(40, people / 2), 0, 0, 0];
+    return settlersWanted(pc);
+  };
+  at(80);
+  const n = capacity(world, 0).jobsFor;
+  assert.ok(at(n - 2) && !at(n + 2), `settlers stop at about ${n}`);
 });

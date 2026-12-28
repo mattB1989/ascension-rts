@@ -1,7 +1,7 @@
 // Why people do or don't move in: the same rules as `households` in the simulation, in words.
 
 import { sumTiers } from '../data/goods.ts';
-import { houseCapacity, SETTLER_MOOD, settlersWanted } from '../sim/city/economy.ts';
+import { houseCapacity, SETTLER_MOOD, SETTLERS_FIRST, SETTLERS_IDLE, settlersWanted, WORK_SHARE } from '../sim/city/economy.ts';
 import type { World } from '../sim/world.ts';
 
 export interface Settlers {
@@ -11,6 +11,35 @@ export interface Settlers {
   stop: 'jobs' | 'unhappy' | 'full' | null;
   text: string;
   why: string;
+}
+
+export interface Capacity {
+  /** People your finished houses hold as they are now, and more once houses being built are done. */
+  places: number;
+  placesSoon: number;
+  /** Jobs in finished workplaces, and more once those being built are done. */
+  jobs: number;
+  jobsSoon: number;
+  /** About how many people those jobs attract: beyond it settlers stop coming. */
+  jobsFor: number;
+}
+
+export function capacity(world: World, me: number): Capacity {
+  const pc = world.city!.players[me]!;
+  let places = 0;
+  let placesSoon = 0;
+  let jobsSoon = 0;
+  for (const b of world.buildings) {
+    if (b.owner !== me || !b.city) continue;
+    if (b.type === 'house') {
+      // Nobody can live in a house without a road, or one closed after an accident.
+      if (b.city.access < 0 || (b.city.sabotagedUntil ?? 0) > world.time) continue;
+      if (b.complete) places += houseCapacity(b);
+      else placesSoon += houseCapacity(b);
+    } else if (!b.complete) jobsSoon += b.def.econ?.jobs?.count ?? 0;
+  }
+  const jobs = sumTiers(pc.jobs);
+  return { places, placesSoon, jobs, jobsSoon, jobsFor: Math.max(SETTLERS_FIRST, Math.floor(jobs / WORK_SHARE / (1 - SETTLERS_IDLE))) };
 }
 
 export function settlers(world: World, me: number): Settlers {

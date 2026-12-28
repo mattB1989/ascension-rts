@@ -38,12 +38,12 @@ Keep README and PLAN up to date with every change that players or balance would 
 
 ## Current balance state (see PLAN.md for history)
 
-48 rotation games × 70 years, all nations under gradual unlocks (`GRADUAL=1`, as in a normal game):
-Digital ~1966, Nano ~1977 (47 games), Space in 35 of 48 (~1990).
+48 rotation games × 70 years, all nations under gradual unlocks (`GRADUAL=1`, as in a normal game), town orders every 30 s
+(`DIFFICULTY.build`, Normal): Digital ~1967, Nano ~1998 (39 games), Space in 19 of 48 (~2009); 27 games end on points in 2020.
 Economic, federation and domination wins need the Space Age (`VICTORY.minAge = 3`).
-Wins (12 maps, every strategy in every seat): Traders 13, Builders 12, Expansionists 10, Warlords 13:
+Wins (12 maps, every strategy in every seat): Traders 11, Builders 11, Expansionists 12, Warlords 14:
 balanced (PLAN.md §4 has the analysis and rejected tweaks).
-Open items: Expansionists hold the fewest regions (2.0) and GDP share (18%); Space came earlier than the ~2005 aim; early conquests can end a game before the late ages.
+Open items: rivals are slow in the late ages (an order pace that picks up as nations grow is the likely fix); early conquests can end a game before the late ages.
 - Tournament runs take ~0.4 GB per job and ~20 min per full 70-year game; use `CACHE=dir` so a
   stopped run resumes, and judge balance changes on 48 rotation games (±2–3 wins of noise per strategy).
 

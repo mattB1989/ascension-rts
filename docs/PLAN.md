@@ -165,6 +165,11 @@ were eliminated more often (12 → 17); not kept. Judge future balance changes t
 **Rivals' pace**: on Normal a nation gives one order for its town (building, land, trade, taxes) every 30 s, on Easy
 every 45 s, on Hard every 2 s (`DIFFICULTY.build`); troops and diplomacy still react every 2–5 s. At 3 s they left a
 player following the guide far behind (year 8 GDP 5,451 against 2,119); at 30 s the player leads.
+48 rotation games × 70 years at 30 s: Traders 11, Builders 11, Expansionists 12, Warlords 14 wins; GDP share
+20 / 19 / 21 / 23%; regions 2.6 / 2.4 / 2.7 / 2.4; eliminated 17 / 18 / 17 / 17 times: more even than at 3 s.
+The cost is late in the game: Digital still ~1967, but Nano ~1998 (39 of 48, was ~1977 in 47) and Space ~2009
+(19 of 48, was ~1987 in 35, medians); 27 games run to 2020 and end on points (was 9). Open: one order per 30 s is
+little for a nation of thousands; a pace that picks up as a nation grows would bring the late ages back.
 
 **Rivals under gradual unlocks** (the player's rule; `GRADUAL=1` in the tournament). The AI builds
 what opens a locked building instead of waiting for it, no longer orders a locked regional office

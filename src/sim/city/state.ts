@@ -114,6 +114,8 @@ export interface Budget {
   upkeep: number;
   roads: number;
   construction: number;
+  /** Part of construction: hauling materials in by hired freight. */
+  freight?: number;
   /** Recruiting and army upkeep. */
   military: number;
 }
@@ -178,6 +180,8 @@ export interface PlayerCity {
   shakenUntil?: number;
   /** Demand above supply at the last check (for the warning). */
   powerShort?: boolean;
+  /** MW of demand left without power at the last check, after storage has helped. */
+  powerDark?: number;
   /** Goods made and used in the last 60 game seconds, per good (UI table). */
   made: Stock;
   used: Stock;

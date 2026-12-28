@@ -64,11 +64,27 @@ export function needText(n: Need): string {
   return `${/^[aeiou]/.test(names) ? 'an' : 'a'} ${names}`;
 }
 
+/** Whether the player's regions have what `type` stands on (going by each region's counts). */
+export function landSuits(world: World, player: number, type: string): boolean {
+  const mine = world.map.regions.filter((_, i) => world.city!.regionOwner[i + 1] === player);
+  switch ((BUILDINGS as Record<string, { placement?: string } | undefined>)[type]?.placement) {
+    case 'oil': return mine.some((r) => r.oil > 0);
+    case 'ore': return mine.some((r) => r.ore > 0);
+    case 'stone': return mine.some((r) => r.stone > 0);
+    case 'rare': return mine.some((r) => r.rare > 0);
+    case 'uranium': return mine.some((r) => r.uranium > 0);
+    case 'freshWater': return mine.some((r) => r.river > 0);
+    case 'coast': return mine.some((r) => r.coast + r.river > 0);
+    default: return true;
+  }
+}
+
 function met(world: World, player: number, n: Need): boolean {
   const pc = world.city!.players[player]!;
   if ('pop' in n) return sumTiers(pc.population) >= n.pop;
   if ('technicians' in n) return pc.population[1] >= n.technicians;
-  return world.buildings.some((b) => b.owner === player && b.complete && n.built.includes(b.type));
+  // A building the land has no place for can't hold back what follows it (no stone: cement from bought stone).
+  return world.buildings.some((b) => b.owner === player && b.complete && n.built.includes(b.type)) || !n.built.some((t) => landSuits(world, player, t));
 }
 
 /** Why `type` is still locked for this player (null: unlocked, or gradual unlocks are off). */
@@ -144,6 +160,12 @@ export type PathStep =
   | { kind: 'pop'; n: number }
   | { kind: 'technicians'; n: number }
   | { kind: 'age'; name: string };
+
+/** What to build now to get to a locked building, or null (open already, or a matter of people, an age or waiting). */
+export function nextUnlock(world: World, player: number, type: string, fits: (type: string) => boolean = (t) => landSuits(world, player, t)): string | null {
+  for (const s of unlockPath(world, player, type, fits)) if (s.kind === 'build' && !unlockPath(world, player, s.type, fits).length) return s.type;
+  return null;
+}
 
 /**
  * Everything still to do before `type` can be built, in order (empty: nothing).

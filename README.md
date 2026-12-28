@@ -82,9 +82,13 @@ original **Twin Shores** skirmish.
 - **Events**: oil shocks, recessions, epidemics (clinics and hospitals blunt them), floods (a dam
   halves the risk), strikes when people are unhappy, droughts, and good fortune (breakthroughs,
   bumper harvests, tourism booms).
-- **Advisor**: a card with your top three priorities right now (power shortage, food, water,
+- **Guide (🧭)**: with nothing selected, a card gives you one thing to do now and says why, in chapters from the
+  first street to the ways to win. *Show me where* picks a good spot and you click to build; streets, houses and
+  missing roads can be laid for you. It lists what is on its way (and what it waits for), and any step can be skipped.
+- **Advisor**: below the guide, your top priorities right now (power shortage, food, water,
   jobs, services, money, stalled construction, the next age, threats), each with the reason and a
-  button that picks the building to place; the starter checklist comes first. ☰ turns it off.
+  button that picks the building to place. It warns of nations about to attack, troops out of supply and
+  rivals close to winning (🔬 shows how far each has come). ☰ turns it off.
 - **Spies (🕵)**: buy a report on a rival nation (price grows with its size) to see its weak
   points and how to hit them: the plant that makes most of its power, its only steel mill or
   refinery, food or water from one or two buildings, undefended seats, its army and the

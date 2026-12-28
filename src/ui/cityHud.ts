@@ -4,31 +4,34 @@
 
 import { buildingDef, type BuildingTypeId } from '../data/buildings.ts';
 import { AGES } from '../data/ages.ts';
+import type { ArmorClass } from '../data/types.ts';
+import { DAMAGE, weaponsOf, type TargetKind } from '../data/weapons.ts';
 import { AGE_STEPS, CAPTURE, CITY_PALETTE, HOUSE_LEVELS, houseLevelAge, OVERSEAS, ROAD, econTrainedAt, UNIT_ECON } from '../data/city.ts';
 import { nextAge } from '../sim/city/ages.ts';
 import { RAIL } from '../sim/city/rail.ts';
 import { PIPE } from '../sim/city/pipes.ts';
-import { canTrade, EMBARGO, hasEmbargo, honouredEmbargo, opinionOf, peaceProblem, TREATIES, treatyProblem, type TreatyKind } from '../sim/city/treaties.ts';
+import { canTrade, EMBARGO, hasEmbargo, honouredEmbargo, opinionOf, peaceProblem, researchBonus, TREATIES, treatyProblem, type TreatyKind } from '../sim/city/treaties.ts';
 import { VICTORY_NAMES, victoryProgress, type VictoryKind } from '../sim/city/victory.ts';
 import { scenarioById } from '../sim/city/scenarios.ts';
 import { advise, type Advice } from './advisor.ts';
-import { buildName, firstStep, landChoices, powerChoice, searchBuildings, type LandChoice } from './buildGuide.ts';
+import { buildName, firstStep, landChoices, searchBuildings, type LandChoice } from './buildGuide.ts';
 import { LandMenu } from './landMenu.ts';
 import { unlockProblem } from '../sim/city/unlocks.ts';
+import { buildPrice } from '../sim/city/place.ts';
 import { POLICIES, policyCost, policyOf, policyProblem, type PolicyArea } from '../sim/city/policies.ts';
 import { drought, smogIndex, sunlight, weather } from '../sim/city/energy.ts';
 import { INTEL, latestReport, reportPrice, reportProblem, sabotageProblem, type IntelReport } from '../sim/city/intel.ts';
 import type { Sound } from './sound.ts';
-import { PERSONALITIES } from '../ai/cityBot.ts';
+import { PERSONALITIES, suggestRoad, suggestSites } from '../ai/cityBot.ts';
 import { UNITS, type UnitTypeId } from '../data/units.ts';
-import { armyCap, atWar, recruitProblem } from '../sim/city/military.ts';
+import { armyCap, atWar, recruitPrice, recruitProblem } from '../sim/city/military.ts';
 import { GOOD_IDS, GOODS, sumTiers, TIERS, type GoodId } from '../data/goods.ts';
 import type { Game } from '../game.ts';
-import { houseCapacity, gameMonth, gameYear, roadsByOwner } from '../sim/city/economy.ts';
+import { houseCapacity, gameMonth, gameYear } from '../sim/city/economy.ts';
 import { stockTotal } from '../sim/city/logistics.ts';
 import { automated, get, jobsOf } from '../sim/city/state.ts';
-import { buyPrice, sellPrice } from '../sim/city/trade.ts';
-import { dependence, DIPLO, marketOf, purchasePrice, stateOffers, stateValue, theyCharge, theyPay } from '../sim/city/diplomacy.ts';
+import { buyPrice, OVERLAND, sellPrice } from '../sim/city/trade.ts';
+import { dependence, DIPLO, marketOf, purchasePrice, stateOffers, stateValue, stateWants, theyCharge, theyPay } from '../sim/city/diplomacy.ts';
 import { DEPOSIT_NAMES, TERRAIN_NAMES, type TerrainId } from '../sim/map.ts';
 import type { Building, GameEvent, World } from '../sim/world.ts';
 import { materialsText, type PlaceType } from './cityTools.ts';
@@ -37,6 +40,7 @@ import type { Minimap } from './minimap.ts';
 import type { Selection } from './selection.ts';
 import { setOverlay } from '../render/fog.ts';
 import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, siteOverlay, type OverlayKind, type OverlayMark, type OverlayResult } from './overlays.ts';
+import { firstStreet, guide, type Guide, type GuideAct } from './guide.ts';
 import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -66,7 +70,7 @@ const TOOL_INFO: Record<string, { name: string; text: string }> = {
   bulldoze: { name: 'Bulldozer', text: 'Drag over roads and railways to remove them, or click a building to demolish it. No refunds.' },
 };
 
-type PanelKind = 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help';
+type PanelKind = 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help' | 'welcome';
 
 const fmt = (n: number) => (Math.abs(n) >= 10000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`);
 const sign = (n: number) => (n >= 0 ? `+${fmt(n)}` : `−${fmt(-n)}`);
@@ -103,6 +107,10 @@ export class CityHud {
   private ground: OverlayResult | null = null;
   private reach: ReachPreview | null = null;
   private reachKey = '';
+  /** Guide steps passed over in this session. */
+  private readonly skipped = new Set<string>();
+  /** Declare war was pressed once, on whom and when. */
+  private warAsk = { on: '', at: 0 };
   private reachAt = 0;
   private pinsKey = '';
   private readonly overlayBar: HTMLDivElement;
@@ -136,7 +144,7 @@ export class CityHud {
       return true;
     }
   })();
-  private advice: { second: number; list: Advice[] } = { second: -1, list: [] };
+  private advice: { second: number; list: Advice[]; guide: Guide | null } = { second: -1, list: [], guide: null };
   onQuality: (q: 'high' | 'low') => void = () => {};
   onReplay: () => void = () => {};
   /** Tint buildings for the current overlay (set by main: renderer.marks.set). */
@@ -243,9 +251,9 @@ export class CityHud {
     this.renderPalette();
 
     try {
-      if (!localStorage.getItem('ascension.helpSeen.e3')) {
-        this.togglePanel('help');
-        localStorage.setItem('ascension.helpSeen.e3', '1');
+      if (!localStorage.getItem('ascension.helpSeen.guide')) {
+        this.togglePanel('welcome');
+        localStorage.setItem('ascension.helpSeen.guide', '1');
       }
     } catch {
       // No storage: don't auto-show.
@@ -338,6 +346,24 @@ export class CityHud {
         this.chooseLand({ type: type as BuildingTypeId, tx: Number(tx), ty: Number(ty) });
         break;
       }
+      case 'guide-show': {
+        this.action('build', arg);
+        const spot = this.input.placing?.type === arg ? suggestSites(this.world, this.game.humanPlayer, arg as BuildingTypeId)[0] : undefined;
+        if (spot) {
+          this.input.holdPlacement(spot[0], spot[1]);
+          this.input.lookAt(spot[0], spot[1]);
+          this.toast('A good spot: click to build here, or move the mouse to choose another');
+        } else if (this.input.placing) this.toast(arg === 'trade_port' ? 'Pick a stretch of coast: the preview says if ships can reach it' : 'No good spot found on your land: try one yourself, or skip this step');
+        break;
+      }
+      case 'guide-skip':
+        this.skipped.add(arg);
+        this.advice.second = -1;
+        this.lastInfo = '';
+        break;
+      case 'guide-do':
+        this.guideDo(arg);
+        break;
       case 'forget':
         this.wanted = null;
         this.lastInfo = '';
@@ -401,6 +427,13 @@ export class CityHud {
         break;
       }
       case 'war':
+        // Asked twice: it costs opinion and every treaty with them.
+        if (this.warAsk.on !== arg || performance.now() - this.warAsk.at > 6000) {
+          this.warAsk = { on: arg, at: performance.now() };
+          this.lastPanel = '';
+          break;
+        }
+        this.warAsk = { on: '', at: 0 };
         this.game.issue({ kind: 'declareWar', player: this.game.humanPlayer, target: Number(arg) });
         this.lastPanel = '';
         break;
@@ -680,17 +713,22 @@ export class CityHud {
     const pop = sumTiers(pc.population);
     const happy = Math.round(pc.happiness * 100);
     const date = `${MONTHS[gameMonth(this.world)]} ${gameYear(this.world)}`;
-    const powerShort = pc.powerDemand > pc.powerSupply + 0.01;
+    // What storage covers is not short; what no plant or storage reaches is.
+    const powerShort = (pc.powerDark ?? 0) > 0.5;
+    const onStore = !powerShort && pc.powerDemand > pc.powerSupply + 0.5;
+    const spent = src ? src.construction : cur.construction;
+    const wf = sumTiers(pc.workforce);
+    const work = `Workforce ${wf}: ${sumTiers(pc.employed)} employed, ${wf - sumTiers(pc.employed)} looking for work. Jobs open: ${TIERS.map((t) => [t.name, pc.jobs[t.id] - pc.employed[t.id]] as const).filter(([, n]) => n > 0).map(([n, k]) => `${k} for ${n.toLowerCase()}`).join(', ') || 'none'}`;
     const wars = this.world.players.filter((p) => p.id !== this.game.humanPlayer && atWar(this.world, this.game.humanPlayer, p.id)).map((p) => p.name);
     const next = nextAge(this.world, this.game.humanPlayer);
-    const s = [wars.join(','), Math.round(pc.weariness * 100), pc.age, next?.ready, Math.floor(pc.credits), Math.round(net), pop, pc.population.join(','), happy, Math.round(pc.powerSupply), Math.round(pc.powerDemand), date, this.game.paused, this.game.timeScale].join('|');
+    const s = [wars.join(','), Math.round(pc.weariness * 100), pc.age, next?.ready, Math.floor(pc.credits), Math.round(net), pop, pc.population.join(','), happy, Math.round(pc.powerSupply), Math.round(pc.powerDemand), powerShort, onStore, work, Math.round(spent), date, this.game.paused, this.game.timeScale].join('|');
     if (s === this.lastTop) return;
     this.lastTop = s;
     this.topRes.innerHTML = `
-      <span class="res" title="Credits (net per year)"><b class="c-credit">₡</b> ${fmt(pc.credits)} <small class="${net >= 0 ? 'pos' : 'neg'}">${sign(net)}/yr</small></span>
-      <span class="res" title="Population: ${TIERS.map((t) => `${t.name} ${pc.population[t.id]}`).join(', ')}"><b>👥</b> ${fmt(pop)} <small>${TIERS.filter((t) => t.id <= 1 || pc.population[t.id] > 0 || pc.age >= t.id - 1).map((t) => `${pc.population[t.id]}${t.short}`).join(' · ')}</small></span>
+      <span class="res" title="Credits. Running balance: ${sign(net)} a year before construction. Construction ${src ? 'last year' : 'so far this year'}: ₡${fmt(spent)} (₡ Budget has both)"><b class="c-credit">₡</b> ${fmt(pc.credits)} <small class="${net >= 0 ? 'pos' : 'neg'}">${sign(net)}/yr running</small></span>
+      <span class="res" title="Population: ${TIERS.map((t) => `${t.name} ${pc.population[t.id]}`).join(', ')}. ${esc(work)}"><b>👥</b> ${fmt(pop)} <small>${TIERS.filter((t) => t.id <= 1 || pc.population[t.id] > 0 || pc.age >= t.id - 1).map((t) => `${pc.population[t.id]}${t.short}`).join(' · ')}</small></span>
       <span class="res ${happy < 40 ? 'neg' : ''}" title="Happiness"><b>${happy >= 60 ? '😊' : happy >= 40 ? '😐' : '😟'}</b> ${happy}%</span>
-      <span class="res ${powerShort ? 'neg' : ''}" title="Power supply / demand (MW)"><b class="c-energy">⚡</b> ${Math.round(pc.powerSupply)}<small>/${Math.round(pc.powerDemand)} MW</small></span>
+      <span class="res ${powerShort ? 'neg' : ''}" title="Power made / needed (MW)${powerShort ? `. ${Math.round(pc.powerDark ?? 0)} MW of buildings are without power` : onStore ? '. Storage covers the difference for now' : ''}"><b class="c-energy">${onStore ? '🔋' : '⚡'}</b> ${Math.round(pc.powerSupply)}<small>/${Math.round(pc.powerDemand)} MW</small></span>
       <span class="res res-age ${next?.ready ? 'pos' : ''}" title="${esc(AGE_NAMES[pc.age]!)}${next ? `: ${next.ready ? 'the next age is ready (🔬)' : 'see 🔬 for the next age'}` : ''}">🔬 ${esc(AGE_NAMES[pc.age]!.replace(' Age', ''))}${next?.ready ? ' ⬆' : ''}</span>
       <span class="res res-date" title="Date">📅 ${date}</span>${wars.length || pc.weariness > 0.01 ? `<span class="res neg" title="${wars.length ? `At war with ${esc(wars.join(', '))}. ` : ''}War weariness: people are ${Math.round(pc.weariness * 100)}% less happy (it fades in peace)">⚔ ${wars.length ? 'War' : 'Weary'}${pc.weariness > 0.01 ? ` <small>−${Math.round(pc.weariness * 100)}%</small>` : ''}</span>` : ''}`;
     this.speedBtns.forEach((b, i) => b.classList.toggle('active', i === 0 ? this.game.paused : !this.game.paused && this.game.timeScale === SPEEDS[i - 1]));
@@ -754,7 +792,7 @@ export class CityHud {
     }
     const def = buildingDef(id as BuildingTypeId);
     const mats = materialsText(id as BuildingTypeId);
-    return button(esc(def.name), locked || `₡${def.econ?.credits ?? 0}${mats ? ` ${mats}` : ''}`, lock ? `${lock}. ${def.description}` : def.description);
+    return button(esc(def.name), locked || `₡${buildPrice(this.world, this.game.humanPlayer, id as BuildingTypeId)}${mats ? ` ${mats}` : ''}`, lock ? `${lock}. ${def.description}` : def.description);
   }
 
   /** Why a building is locked for now (a later age), or null. */
@@ -811,7 +849,7 @@ export class CityHud {
   /** How a building offered by the land is labelled: its price, or why not yet. */
   private landLabel(type: string): { name: string; note: string; locked: boolean } {
     const lock = this.ageLock(type);
-    return { name: buildName(type), note: lock ? `🔒 ${lock}` : `₡${buildingDef(type as BuildingTypeId).econ?.credits ?? 0}`, locked: !!lock };
+    return { name: buildName(type), note: lock ? `🔒 ${lock}` : `₡${buildPrice(this.world, this.game.humanPlayer, type as BuildingTypeId)}`, locked: !!lock };
   }
 
   /** Place what the land offered, starting at the spot it was offered for (a locked one: show the way to it). */
@@ -835,47 +873,61 @@ export class CityHud {
       ${this.wayHtml(type)}<div class="info-actions">${go ? `<button class="cmd primary" data-action="build" data-arg="${go}">Build ${esc(buildName(go))}</button>` : ''}<button class="cmd" data-action="forget">✕ Close</button></div>`;
   }
 
-  /** With nothing selected: the next few things to do, ticked off as the town grows. */
+  /** With nothing selected: the one thing to do now, what is on its way, and what else needs attention. */
   private nextStepsHtml(): string {
     const w = this.world;
     const me = this.game.humanPlayer;
-    const pc = w.city!.players[me]!;
-    const has = (t: string, n = 1) => w.buildings.filter((b) => b.owner === me && b.type === t && b.complete).length >= n;
-    const pop = sumTiers(pc.population);
-    const steps: Array<[boolean, string, string?]> = [
-      [roadsByOwner(w)[me]! > 14, 'Draw a street from the Town Hall (🛣 Road, <b>R</b>)', 'road'],
-      [w.buildings.filter((b) => b.owner === me && b.type === 'house').length >= 4, 'Line the street with houses (🏠 Housing)', 'house'],
-      [has('logging_camp') && has('sawmill'), 'A Logging Camp by the forest and a Sawmill: lumber (⛏ Raw, 🏭 Industry)', has('logging_camp') ? 'sawmill' : 'logging_camp'],
-      [(has('farm') && has('food_plant')) || has('fishing_harbour'), 'Food: a Farm and a Food Plant, or a Fishing Harbour', has('farm') ? 'food_plant' : 'farm'],
-      [has('market'), 'A Market among the houses (🏛 Services)', 'market'],
-      [(has('pumping_station') || has('water_well')) && has('water_tower'), 'Water: a Pumping Station (or a Well) and a Water Tower (⚡ Utilities)', has('pumping_station') || has('water_well') ? 'water_tower' : 'water_well'],
-      [has('quarry') && has('cement_works'), 'Concrete: a Quarry and a Cement Works', has('quarry') ? 'cement_works' : 'quarry'],
-      [has('power_plant') || has('hydro_plant'), 'Power: an Oil Power Plant or a Hydro Plant', powerChoice(w, me)],
-      [pc.population[1] >= 20, 'Terraces: houses with police, power, food and water grow into technicians', has('police_station') ? undefined : 'police_station'],
-      [has('research_institute'), 'A Research Institute towards the Digital age (🔬)', 'research_institute'],
-      [pc.age >= 1, 'Reach the Digital age (🔬 Ages)'],
-    ];
-    const item = ([, text, type]: [boolean, string, string?]) => `<li>${text}${type ? ` ${this.buildButton(type)}` : ''}</li>`;
-    const todo = steps.filter(([done]) => !done).slice(0, 3);
-    const done = steps.length - steps.filter(([d]) => !d).length;
-    const hint = this.input.touchDevice ? 'Tap a building to see how it is doing.' : 'Click a building to see how it is doing.';
+    const second = Math.floor(performance.now() / 1000);
+    if (second !== this.advice.second) this.advice = { second, list: this.advisorOn ? advise(w, me) : [], guide: guide(w, me, this.skipped) };
+    const { list, guide: g } = this.advice;
+    if (!g) return '';
     const v = w.city!.victory;
     const sc = scenarioById(v.scenario);
     const goal = sc && !v.scenarioDone ? `<div class="scenario-goal">🎯 <b>${esc(sc.name)}</b>: ${esc(sc.progress(w).text)} · by the end of ${sc.by}</div>` : '';
-    if (this.advisorOn) {
-      const second = Math.floor(w.time);
-      if (second !== this.advice.second) this.advice = { second, list: advise(w, me) };
-      const urgent = this.advice.list.filter((a) => a.severity >= 3);
-      // Early on, the starter checklist, unless something is urgent.
-      if (todo.length && pop < 300 && !urgent.length) {
-        return `${goal}<div class="card-head"><div class="card-title">Next steps</div><div class="card-status">${done}/${steps.length}</div></div>
-          <ul class="next-steps">${todo.map(item).join('')}</ul><div class="muted">${hint}</div>`;
-      }
-      return `${goal}<div class="card-head"><div class="card-title">🧭 Advisor</div><div class="card-status">top priorities</div></div>${this.advice.list.slice(0, 3).map((a) => this.adviceHtml(a)).join('')}`;
+    const urgent = list.filter((x) => x.severity >= 3).slice(0, 2);
+    const other = list.filter((x) => x.severity === 2).slice(0, 2 - urgent.length);
+    const slow = !this.game.paused && this.game.timeScale < 4;
+    const wait = g.waiting.map((t) => `<div class="guide-wait">⏳ ${esc(t)}</div>`).join('');
+    const now = g.now
+      ? `<div class="guide-now"><b>${urgent.length ? 'Then' : 'Now'}: ${esc(g.now.title)}</b><div class="muted">${esc(g.now.why)}</div><div class="guide-btns">${this.guideButtons(g.now.act)}${g.now.step ? `<button class="mini" data-action="guide-skip" data-arg="${esc(g.now.step)}" title="Pass over this step">Skip</button>` : ''}</div></div>`
+      : `<div class="guide-now"><b>Nothing to order right now</b><div class="muted">${this.game.paused ? 'The game is paused: press Space to carry on.' : `What you started is on its way.${slow ? ' Speed the game up (▶ 4×, top right) while you wait.' : ''}`}</div></div>`;
+    return `${goal}<div class="card-head"><div class="card-title">🧭 ${esc(g.chapter)}</div><div class="card-status">step ${Math.min(g.done + 1, g.steps)} of ${g.steps} · chapter ${g.at} of ${g.of}</div></div>
+      ${urgent.map((x) => this.adviceHtml(x)).join('')}${now}${wait}
+      ${g.next.length ? `<div class="muted guide-next">Next: ${g.next.map(esc).join(' · ')}</div>` : ''}${other.map((x) => this.adviceHtml(x)).join('')}`;
+  }
+
+  private guideButtons(act: GuideAct): string {
+    const b = (action: string, arg: string, label: string, main = false) => `<button class="mini ${main ? 'primary' : ''}" data-action="${action}" data-arg="${arg}">${label}</button>`;
+    switch (act.kind) {
+      case 'street': return b('guide-do', 'street', '✨ Lay it for me', true) + b('build', 'road', 'Draw it myself');
+      case 'houses': return b('guide-do', 'houses', '✨ Build 4 for me', true) + b('build', 'house', 'Place them myself');
+      case 'connect': return b('guide-do', `connect:${act.building}`, '✨ Lay the road', true) + b('build', 'road', 'Draw it myself');
+      case 'panel': return b('panel', act.panel, 'Open', true);
+      case 'build': return act.type === 'road' ? b('build', 'road', 'Draw a road', true) : b('guide-show', act.type, '✨ Show me where', true) + b('build', act.type, 'Choose a spot myself');
     }
-    if (!todo.length || pop > 1500) return `${goal}<div class="muted">${hint} Your nation is on its way: see 🔬 for the next age and the ways to win.</div>`;
-    return `${goal}<div class="card-head"><div class="card-title">Next steps</div><div class="card-status">${done}/${steps.length}</div></div>
-      <ul class="next-steps">${todo.map(item).join('')}</ul><div class="muted">${hint}</div>`;
+  }
+
+  /** Carry out the guide's suggestion: a street, some houses, or a road to a building. */
+  private guideDo(arg: string): void {
+    const w = this.world;
+    const player = this.game.humanPlayer;
+    const [what, id] = arg.split(':');
+    if (what === 'houses') {
+      const spots = suggestSites(w, player, 'house', 4);
+      if (!spots.length) this.toast('No room along your streets: draw another one (R)');
+      else {
+        this.game.issue({ kind: 'placeMany', player, building: 'house', spots });
+        this.input.lookAt(spots[0]![0], spots[0]![1]);
+      }
+    } else {
+      const b = id ? w.getBuilding(Number(id)) : undefined;
+      const tiles = what === 'street' ? firstStreet(w, player) : b ? suggestRoad(w, player, b) : null;
+      if (!tiles?.length) this.toast('No way found: draw the road yourself (R)');
+      else this.game.issue({ kind: 'road', player, tiles });
+      const at = b ?? w.buildings.find((x) => x.owner === player && x.type === 'town_hall');
+      if (at) this.input.lookAt(at.x, at.y);
+    }
+    this.advice.second = -1;
   }
 
   /** Build `type`, or if it is locked the first step towards it. */
@@ -926,7 +978,7 @@ export class CityHud {
     return `<h3>📜 Policies</h3><p class="muted">One choice per area. A change costs ₡${fmt(cost)} and can't be repeated in the same area for a year.</p>${areas}
       <h3>⚡ Energy</h3>
       <div class="state-row">${mix}</div>
-      <div class="state-row">Demand ${Math.round(pc.powerDemand)} MW of ${Math.round(pc.powerSupply)} MW made${pc.powerDemand > pc.powerSupply + 0.5 ? ' <span class="neg">— shortage</span>' : ''}</div>
+      <div class="state-row">Demand ${Math.round(pc.powerDemand)} MW of ${Math.round(pc.powerSupply)} MW made${(pc.powerDark ?? 0) > 0.5 ? ` <span class="neg">— ${Math.round(pc.powerDark!)} MW without power</span>` : pc.powerDemand > pc.powerSupply + 0.5 ? ' — 🔋 storage covers the rest' : ''}</div>
       <div class="state-row">Storage ${pc.storeCapacity ? `${Math.round(((pc.storeLevel ?? 0) / pc.storeCapacity) * 100)}% of ${fmt(pc.storeCapacity)} MW·s` : '<span class="muted">none (dams and grid batteries store surplus)</span>'} · wind and sun ${Math.round((pc.variableShare ?? 0) * 100)}% of capacity</div>
       <div class="state-row">Weather: wind ${Math.round(wx.wind * 100)}% · sun ${Math.round(sunlight(w) * 100)}%${lull ? ' · <span class="neg">calm, overcast spell</span>' : ''}</div>
       <div class="state-row ${smog > 0.6 ? 'neg' : ''}">Air: smog ${smog < 0.2 ? 'low' : smog < 0.6 ? 'moderate' : 'bad'}${pc.smogDeaths ? ` · ${pc.smogDeaths} deaths last year` : ''}</div>
@@ -1045,12 +1097,13 @@ export class CityHud {
     const btns = units.map((u) => {
       const cost = UNIT_ECON[u]!;
       const why = recruitProblem(this.world, me, b, u);
+      const good = goodAgainst(u);
       const goods = Object.entries(cost.goods).map(([g, n]) => `${GOODS[g as GoodId].icon}${n}`).join(' ');
       return `<button class="cmd ${why ? 'disabled' : ''}" data-action="recruit" data-arg="${b.id}:${u}" title="${esc(UNITS[u].description)}${why ? `
-${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span class="cmd-cost">₡${cost.credits} ${goods}</span>${why ? `<span class="cmd-lock">${esc(why)}</span>` : ''}</button>`;
+${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span class="cmd-cost">₡${recruitPrice(this.world, me, u)} ${goods}</span><span class="cmd-sub">₡${cost.upkeep}/yr${good ? ` · beats ${good}` : ''}</span>${why ? `<span class="cmd-lock">${esc(why)}</span>` : ''}</button>`;
     }).join('');
     const queue = b.queue.map((q) => (q.kind === 'unit' ? `${UNITS[q.unit].name} ${Math.floor((q.progress / q.total) * 100)}%` : '')).join(', ');
-    return `<div class="muted">Army ${army}/${armyCap(this.world, me)} · units cost upkeep${queue ? ` · training: ${esc(queue)}` : ''}</div><div class="cmd-grid recruit">${btns}</div>`;
+    return `<div class="muted">Army ${army}/${armyCap(this.world, me)} · upkeep ₡${fmt(this.world.units.reduce((s, u) => s + (u.owner === me ? UNIT_ECON[u.type]?.upkeep ?? 0 : 0), 0))} a year${queue ? ` · training: ${esc(queue)}` : ''}</div><div class="cmd-grid recruit">${btns}</div>`;
   }
 
   private unitsHtml(ids: number[]): string {
@@ -1130,7 +1183,7 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
         <div class="state-actions">${hall ? `<button class="mini wide" data-action="goto" data-arg="${hall.x},${hall.y}">Show</button>` : ''}
         ${trade ? `<button class="mini wide ${this.dealsWith === p.id ? 'on' : ''}" data-action="deals" data-arg="${p.id}">Deals</button>` : ''}
         <button class="mini wide" data-action="${mine ? 'unembargo' : 'embargo'}" data-arg="${p.id}" title="${esc(mine ? 'Trade again (they will like you a little more)' : 'Stop all trade with them; city-states that like you more than them stop too. They will like you less.')}">${mine ? 'Lift embargo' : 'Embargo'}</button>
-        ${war ? `<button class="mini wide ${offered ? 'primary' : peaceWhy ? 'disabled' : ''}" data-action="peace" data-arg="${p.id}" title="${esc(offered ? 'They asked for peace' : peaceWhy ?? 'They will accept')}">${offered ? 'Accept their peace offer' : 'Offer peace'}</button>` : `<button class="mini wide danger" data-action="war" data-arg="${p.id}">Declare war</button>`}</div>
+        ${war ? `<button class="mini wide ${offered ? 'primary' : peaceWhy ? 'disabled' : ''}" data-action="peace" data-arg="${p.id}" title="${esc(offered ? 'They asked for peace' : peaceWhy ?? 'They will accept')}">${offered ? 'Accept their peace offer' : 'Offer peace'}</button>` : `${this.warButton(p.id, 'It ends every treaty with them, and they will like you much less')}`}</div>
         ${this.dealsWith === p.id && trade ? this.dealsHtml(p.id) : ''}</div>`;
     }).join('')}<p class="muted">Nations sign treaties when they like you enough: trade with them, sign pacts, and don't break your word.</p>`;
   }
@@ -1139,13 +1192,14 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
   private dealsHtml(state: number): string {
     const w = this.world;
     const pc = w.city!.players[this.game.humanPlayer]!;
+    const wants = (g: GoodId) => Math.floor(stateWants(w, state, g));
     const rows = GOOD_IDS.map((g) => {
       const r = pc.deals[state]?.[g] ?? { import: 0, export: -1 };
       const step = (field: string, d: number, label: string) => `<button class="mini" data-action="deal" data-arg="${state}:${g}:${field}:${d}">${label}</button>`;
-      return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td class="pos">₡${theyPay(w, state, g).toFixed(1)}</td><td class="neg">₡${theyCharge(w, state, g).toFixed(1)}</td><td>${Math.floor(stateOffers(w, state, g))}</td>
+      return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td class="${wants(g) ? 'pos' : 'muted'}">₡${theyPay(w, state, g).toFixed(1)}</td><td class="neg">₡${theyCharge(w, state, g).toFixed(1)}</td><td>${wants(g) || '<span class="muted">–</span>'}</td><td>${Math.floor(stateOffers(w, state, g))}</td>
         <td class="rule">${step('import', -1, '−')}<span>${r.import > 0 ? `up to ${r.import}` : '—'}</span>${step('import', 1, '+')}</td><td class="rule">${step('export', -1, '−')}<span>${r.export >= 0 ? `above ${r.export}` : '—'}</span>${step('export', 1, '+')}</td></tr>`;
     }).join('');
-    return `<table class="goods trade"><tr><th></th><th>They pay</th><th>They charge</th><th>Spare</th><th>Import</th><th>Export</th></tr>${rows}</table>
+    return `<table class="goods trade"><tr><th></th><th>They pay</th><th>They charge</th><th title="How much more they will buy now">Will buy</th><th title="How much they can sell now">Can sell</th><th>Import</th><th>Export</th></tr>${rows}</table>
       <p class="muted">Your trucks carry the goods from your Town Hall, warehouses and ports along the roads to their town hall.</p>`;
   }
 
@@ -1173,7 +1227,7 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
         `<button class="mini wide ${this.dealsWith === p.id ? 'on' : ''}" data-action="deals" data-arg="${p.id}">Deals</button>`,
         offer ? `<button class="mini wide primary" data-action="union" data-arg="${p.id}">Accept union</button>` : '',
         `<button class="mini wide ${op >= DIPLO.buyOpinion && pc.credits >= price ? '' : 'disabled'}" data-action="buy" data-arg="${p.id}" title="${op >= DIPLO.buyOpinion ? '' : `They sell only to friends (opinion ${DIPLO.buyOpinion}+)`}">Buy ₡${fmt(price)}</button>`,
-        atWar(w, me, p.id) ? `<button class="mini wide" data-action="peace" data-arg="${p.id}">Make peace</button>` : `<button class="mini wide danger" data-action="war" data-arg="${p.id}" title="Take their town hall by force: every city-state will like you less">Declare war</button>`,
+        atWar(w, me, p.id) ? `<button class="mini wide" data-action="peace" data-arg="${p.id}">Make peace</button>` : `${this.warButton(p.id, 'Take their town hall by force: every city-state will like you less')}`,
       ].join('');
       const deals = this.dealsWith === p.id ? this.dealsHtml(p.id) : '';
       return `<div class="state"><div class="state-head"><span class="dot" style="background:${color}"></span><b>${esc(p.name)}</b>
@@ -1185,12 +1239,17 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
     }).join('') + this.nationsHtml() + `<p class="muted">Trade raises their opinion of you. When a city-state likes you (${DIPLO.unionOpinion}+) and most of its economy is trade with you (${Math.round(DIPLO.unionDependence * 100)}%+), it asks to join your nation. Friends (${DIPLO.buyOpinion}+) can also be bought.</p>`;
   }
 
+  private warButton(target: number, title: string): string {
+    const asked = this.warAsk.on === String(target) && performance.now() - this.warAsk.at <= 6000;
+    return `<button class="mini wide danger" data-action="war" data-arg="${target}" title="${esc(title)}">${asked ? 'Really declare war?' : 'Declare war'}</button>`;
+  }
+
   private agesHtml(): string {
     const me = this.game.humanPlayer;
     const pc = this.world.city!.players[me]!;
     const next = nextAge(this.world, me);
     const labs = this.world.buildings.filter((b) => b.owner === me && b.complete && b.def.econ?.research);
-    const rate = labs.reduce((s, b) => s + b.def.econ!.research! * b.city!.efficiency, 0);
+    const rate = labs.reduce((s, b) => s + b.def.econ!.research! * b.city!.efficiency, 0) * researchBonus(this.world, me);
     const rows = next
       ? next.checks.map((c) => `<tr><td>${esc(c.label)}</td><td>${bar(Math.min(c.have, c.need), 0, c.need, c.ok ? 'good' : '')}</td><td class="${c.ok ? 'pos' : ''}">${fmt(c.have)} / ${fmt(c.need)}</td></tr>`).join('')
       : '';
@@ -1253,7 +1312,11 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
     const me = this.game.humanPlayer;
     const rows = victoryProgress(this.world, me).map((g) => `<div class="goal"><div class="goal-head"><b>${esc(VICTORY_NAMES[g.kind])}</b>${bar(g.frac, 0, 1, g.frac >= 1 ? 'good' : '')}</div><div class="muted">${esc(g.text)}</div></div>`).join('');
     const won = v.winner >= 0 ? `<p class="${v.winner === me ? 'pos' : 'neg'}">🏆 ${esc(this.world.players[v.winner]?.name ?? '')} won: ${esc(VICTORY_NAMES[v.how as VictoryKind] ?? '')}</p>` : '';
-    return `${scenario}<h3>Ways to win</h3>${won}${rows}`;
+    const rivals = this.world.players.filter((p) => p.id !== me && p.role !== 'cityState' && !p.defeated).map((p) => {
+      const best = victoryProgress(this.world, p.id).sort((a, b) => b.frac - a.frac)[0]!;
+      return `<div class="goal"><div class="goal-head"><b>${esc(p.name)}</b>${bar(best.frac, 0, 1, best.frac >= 0.6 ? 'bad' : '')}</div><div class="muted">${esc(AGE_NAMES[this.world.city!.players[p.id]!.age]!)} · closest: ${esc(VICTORY_NAMES[best.kind])}, ${esc(best.text)}</div></div>`;
+    }).join('');
+    return `${scenario}<h3>Ways to win</h3>${won}${rows}${rivals ? `<h3>Your rivals</h3>${rivals}` : ''}`;
   }
 
   private renderPanel(): void {
@@ -1270,33 +1333,38 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
     switch (this.panelKind) {
       case 'goods': {
         const stored: Record<string, number> = {};
+        const sites: Record<string, number> = {};
         for (const b of this.world.buildings) {
           if (b.owner !== this.game.humanPlayer || !b.city) continue;
           for (const g of GOOD_IDS) stored[g] = (stored[g] ?? 0) + get(b.city.stock, g);
+          if (!b.complete) for (const [g, n] of Object.entries(b.def.econ?.materials ?? {}) as Array<[GoodId, number]>) sites[g] = (sites[g] ?? 0) + Math.max(0, n - get(b.city.delivered, g));
         }
         const rows = GOOD_IDS.map((g) => {
           const made = get(pc.made, g);
           const used = get(pc.used, g);
           const bal = made - used;
-          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="${bal < -0.5 ? 'neg' : bal > 0.5 ? 'pos' : ''}">${made || used ? sign(bal) : ''}</td></tr>`;
+          const need = sites[g] ?? 0;
+          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="${bal < -0.5 ? 'neg' : bal > 0.5 ? 'pos' : ''}">${made || used ? sign(bal) : ''}</td><td class="${need > (stored[g] ?? 0) ? 'neg' : ''}">${need ? Math.ceil(need) : ''}</td></tr>`;
         }).join('');
-        return `${close}<h3>Goods</h3><table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th>Used/min</th><th></th></tr>${rows}</table>
-          <p class="muted">Made and used over the last game minute. Trucks carry goods from producers to whoever needs them, or into the Town Hall and warehouses.</p>`;
+        return `${close}<h3>Goods</h3><table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th>Used/min</th><th></th><th title="What your building sites are still waiting for">Sites need</th></tr>${rows}</table>
+          <p class="muted">Made and used over the last game minute; used does not count building sites, recruits or exports. Trucks carry goods from producers to whoever needs them, or into the Town Hall and warehouses.</p>`;
       }
       case 'trade': {
         const ports = this.world.buildings.filter((b) => b.owner === this.game.humanPlayer && b.type === 'trade_port');
+        // As you would trade now: your policies count, and without a port so does the haul overland.
+        const over = ports.some((b) => b.complete) ? { buy: 1, sell: 1 } : OVERLAND;
         const rows = GOOD_IDS.map((g) => {
           const r = pc.trade[g] ?? { import: 0, export: -1 };
           const imp = r.import > 0 ? `up to ${r.import}` : '—';
           const exp = r.export >= 0 ? `above ${r.export}` : '—';
           const step = (field: string, d: number, label: string) => `<button class="mini" data-action="trade" data-arg="${g}:${field}:${d}">${label}</button>`;
-          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(get(pc.stockpile, g))}</td><td class="pos">₡${sellPrice(this.world, g).toFixed(1)}</td><td class="neg">₡${buyPrice(this.world, g).toFixed(1)}</td>
+          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(get(pc.stockpile, g))}</td><td class="pos">₡${(sellPrice(this.world, g, this.game.humanPlayer) * over.sell).toFixed(1)}</td><td class="neg">₡${(buyPrice(this.world, g, this.game.humanPlayer) * over.buy).toFixed(1)}</td>
             <td class="rule">${step('import', -1, '−')}<span>${imp}</span>${step('import', 1, '+')}</td><td class="rule">${step('export', -1, '−')}<span>${exp}</span>${step('export', 1, '+')}</td></tr>`;
         }).join('');
         const ships = this.world.city!.ships.filter((s) => s.owner === this.game.humanPlayer).length;
         const portLine = ports.length
           ? `${ports.length} trade port${ports.length > 1 ? 's' : ''} · ${ships} ship${ships === 1 ? '' : 's'} at sea${ports.some((p) => p.city!.status) ? ` · ${esc(ports.find((p) => p.city!.status)!.city!.status)}` : ''}`
-          : '<span class="neg">No trade port: trade goes overland through the Town Hall, buying at 40% more and selling at 30% less, a cart-load at a time. A Trade Port on the coast (Logistics) trades by ship.</span>';
+          : '<span class="neg">No trade port: trade goes overland through the Town Hall, at worse prices (shown below), a cart-load at a time. A Trade Port on the coast (Logistics) trades by ship.</span>';
         return `${close}<h3>Overseas trade</h3><p class="muted">${portLine}</p>
           <table class="goods trade"><tr><th></th><th>You have</th><th>Sell</th><th>Buy</th><th>Import</th><th>Export</th></tr>${rows}</table>
           <p class="muted">Import tops your stock up to the amount; export ships out everything above it. Ships carry ${OVERSEAS.capacity} each way. World prices drift over time. This year: exports ₡${fmt(pc.year.trade)}, imports ₡${fmt(pc.year.imports)}.</p>`;
@@ -1315,7 +1383,9 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
         const row = (name: string, a: number, b: number, neg = false) => `<tr><td>${name}</td><td class="${neg ? 'neg' : 'pos'}">${neg ? '−' : ''}${fmt(a)}</td><td class="${neg ? 'neg' : 'pos'}">${neg ? '−' : ''}${fmt(b)}</td></tr>`;
         const net = (x: typeof y) => x.taxes + x.trade - x.imports - x.upkeep - x.roads - x.construction - x.military;
         return `${close}<h3>Budget</h3><table class="goods"><tr><th></th><th>This year</th><th>Last year</th></tr>
-          ${row('Taxes', y.taxes, l.taxes)}${row('Exports', y.trade, l.trade)}${row('Imports', y.imports, l.imports, true)}${row('Building upkeep', y.upkeep, l.upkeep, true)}${row('Road upkeep', y.roads, l.roads, true)}${row('Construction', y.construction, l.construction, true)}${row('Military', y.military, l.military, true)}
+          ${row('Taxes', y.taxes, l.taxes)}${row('Exports', y.trade, l.trade)}${row('Imports', y.imports, l.imports, true)}${row('Building upkeep', y.upkeep, l.upkeep, true)}${row('Road upkeep', y.roads, l.roads, true)}${row('Military', y.military, l.military, true)}
+          <tr class="total"><td>Running balance</td><td>${sign(net(y) + y.construction)}</td><td>${sign(net(l) + l.construction)}</td></tr>
+          ${row('Construction', y.construction, l.construction, true)}${y.freight || l.freight ? row('<span class="muted">of which hired freight</span>', y.freight ?? 0, l.freight ?? 0, true) : ''}
           <tr class="total"><td>Net</td><td>${sign(net(y))}</td><td>${sign(net(l))}</td></tr></table>
           <div class="tax-row">Taxes <button class="btn" data-action="tax" data-arg="-0.1">−</button><b>${Math.round(pc.taxRate * 100)}%</b><button class="btn" data-action="tax" data-arg="0.1">+</button>
           <span class="muted">Higher taxes bring money but make people unhappy.</span></div>
@@ -1336,12 +1406,26 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
           <button class="btn ${this.dayNight ? 'active' : ''}" data-action="daynight">🌗 Day and night: ${this.dayNight ? 'on' : 'off'}</button>
           <button class="btn ${this.quality === 'high' ? 'active' : ''}" data-action="quality" title="Low: no textures or shadows, for slower devices">🎨 Quality: ${this.quality === 'high' ? 'high (textures, shadows)' : 'low (faster)'}</button></div>
           <p class="muted">The game also saves itself every game year. Saves stay in this browser.</p>`;
+      case 'welcome':
+        return `${close}${WELCOME}<button class="btn primary" data-action="close">Start</button>`;
       case 'help':
         return `${close}${CITY_HELP}<button class="btn primary" data-action="close">Got it</button>`;
       default:
         return '';
     }
   }
+}
+
+const ARMOR_NAMES: Partial<Record<ArmorClass, string>> = { inf: 'infantry', lt: 'light vehicles', hv: 'tanks', mech: 'mechs', ship: 'ships', sub: 'submarines', air: 'aircraft', str: 'buildings' };
+const ARMOR_KIND: Partial<Record<ArmorClass, TargetKind>> = { inf: 'land', lt: 'land', hv: 'land', mech: 'land', ship: 'sea', sub: 'sub', air: 'air', str: 'building' };
+
+/** What a unit's weapons do full damage or better to (at most two kinds, best first). */
+function goodAgainst(type: string): string {
+  const best = new Map<ArmorClass, number>();
+  for (const w of weaponsOf(type)) {
+    for (const a of Object.keys(ARMOR_NAMES) as ArmorClass[]) if (w.targets.includes(ARMOR_KIND[a]!)) best.set(a, Math.max(best.get(a) ?? 0, DAMAGE[w.type][a]));
+  }
+  return [...best].filter(([, k]) => k >= 1).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => ARMOR_NAMES[a]!).join(', ');
 }
 
 /** A small SVG line chart: one line per series over the years. */
@@ -1390,6 +1474,15 @@ function econSummary(type: BuildingTypeId): string {
   if (e.upkeep) parts.push(`₡${e.upkeep}/yr upkeep`);
   return parts.length ? `<div class="muted">${parts.join(' · ')}</div>` : '';
 }
+
+const WELCOME = `
+  <h2>Welcome</h2>
+  <p>You run a small town and grow it into a nation, from 1950 to the space age.</p>
+  <p><b>Follow the 🧭 card at the bottom left.</b> It gives you one thing to do at a time, says why, and
+  <b>✨ Show me where</b> picks a good spot: click to build there. You can always do something else instead.</p>
+  <p class="muted">Drag with the right mouse button or use WASD to move, the wheel to zoom. Space pauses, 1–5 set the speed.
+  Click any building to see how it is doing. <b>?</b> at the top right has the full rules.</p>
+`;
 
 const CITY_HELP = `
   <h2>How to play</h2>

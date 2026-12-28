@@ -322,6 +322,7 @@ function power(world: World): void {
     const rated = world.buildings.reduce((s, b) => s + (b.owner === i && b.complete && (b.def.econ?.power ?? 0) < 0 ? -b.def.econ!.power! : 0), 0);
     pc.variableShare = rated > 0 ? variable[i]! / rated : 0;
   });
+  for (const pc of city.players) pc.powerDark = 0;
   for (const b of users) {
     const c = b.city!;
     const need = b.type === 'house' ? HOUSE_POWER : b.def.econ!.power!;
@@ -329,12 +330,15 @@ function power(world: World): void {
     const left = supply.get(key(b)) ?? 0;
     c.powered = c.comp > 0 && left >= need;
     if (c.powered) supply.set(key(b), left - need);
+    else city.players[b.owner]!.powerDark! += need;
   }
-  // Warn once when demand outgrows supply (houses go dark first, then lose their technicians).
+  // Warn once when something goes dark (houses first, then they lose their technicians). Storage covering a gap is no shortage.
   city.players.forEach((pc, id) => {
-    const short = pc.powerDemand > pc.powerSupply + 0.5 && pc.powerDemand > 0;
+    const short = pc.powerDark! > 0.5;
     if (short && !pc.powerShort && world.players[id]?.role !== 'cityState') {
-      world.emit({ kind: 'notify', player: id, text: `⚡ Power shortage: ${Math.round(pc.powerDemand)} MW needed, ${Math.round(pc.powerSupply)} MW made. Houses without power lose a level within a minute: build a power plant.` });
+      world.emit({ kind: 'notify', player: id, text: pc.powerSupply >= pc.powerDemand
+        ? `⚡ ${Math.round(pc.powerDark!)} MW of buildings have no power though enough is made: connect their roads to a power plant's.`
+        : `⚡ Power shortage: ${Math.round(pc.powerDemand)} MW needed, ${Math.round(pc.powerSupply)} MW made. Houses without power lose a level within a minute: build a power plant.` });
     }
     pc.powerShort = short;
   });

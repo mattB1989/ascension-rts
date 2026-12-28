@@ -324,6 +324,7 @@ export function freight(world: World): void {
     else add(c.delivered, short, n);
     pc.credits -= n * FREIGHT.perUnit;
     pc.year.construction += n * FREIGHT.perUnit;
+    pc.year.freight = (pc.year.freight ?? 0) + n * FREIGHT.perUnit;
     c.starvedSince = world.time;
   }
 }

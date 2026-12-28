@@ -5,7 +5,7 @@
 import { buildingDef, type BuildingTypeId } from '../data/buildings.ts';
 import { GOODS, type GoodId } from '../data/goods.ts';
 import type { Game } from '../game.ts';
-import { cityBuildProblem, cityPlacementProblem, landYield } from '../sim/city/place.ts';
+import { buildPrice, cityBuildProblem, cityPlacementProblem, landYield } from '../sim/city/place.ts';
 import { roadProblem, roadTileCost } from '../sim/city/roads.ts';
 import { RAIL, railProblem } from '../sim/city/rail.ts';
 import { PIPE, pipeProblem } from '../sim/city/pipes.ts';
@@ -120,7 +120,7 @@ export function previewLine(world: World, player: number, type: PlaceType, tiles
   // Houses along a line.
   const spots = houseSpots(tiles);
   const fine = spots.filter(([tx, ty]) => cityPlacementProblem(world, player, type, tx, ty) === null);
-  const cost = (buildingDef(type).econ?.credits ?? 0) * fine.length;
+  const cost = buildPrice(world, player, type) * fine.length;
   const lock = cityBuildProblem(world, player, type);
   const problem = lock ?? (fine.length === 0 ? 'No room along this line' : cost > credits(world, player) ? 'Not enough credits' : null);
   const fineSet = new Set(fine.map(([x, y]) => `${x},${y}`));
@@ -136,7 +136,7 @@ export function previewBuilding(world: World, player: number, type: BuildingType
   const { note } = landYield(world.map, def, tx, ty);
   const mats = materialsText(type);
   const road = problem === null && !touchesRoad(world, tx, ty, def.size[0], def.size[1]) ? '⚠ not on a road yet' : '';
-  const info = [`₡${def.econ?.credits ?? 0}${mats ? ` + ${mats}` : ''}`, note, road].filter(Boolean).join(' · ');
+  const info = [`₡${buildPrice(world, player, type)}${mats ? ` + ${mats}` : ''}`, note, road].filter(Boolean).join(' · ');
   return { problem, info };
 }
 

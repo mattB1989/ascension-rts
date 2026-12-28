@@ -10,7 +10,7 @@ import { UNITS, type UnitTypeId } from '../../data/units.ts';
 import type { UnitDef } from '../../data/types.ts';
 import { airfieldLoad } from '../transport.ts';
 import { armyFactor } from './policies.ts';
-import { MAX_QUEUE, type Building } from '../types.ts';
+import { MAX_QUEUE, type Building, type Unit } from '../types.ts';
 import type { World } from '../world.ts';
 import { exploreRegion } from './economy.ts';
 import { get } from './state.ts';
@@ -60,7 +60,7 @@ export function recruitProblem(world: World, player: number, b: Building, type: 
   const p = world.players[player]!;
   const queued = world.buildings.reduce((s, x) => s + (x.owner === player ? x.queue.filter((q) => q.kind === 'unit').reduce((t, q) => t + (q.kind === 'unit' ? UNITS[q.unit].pop : 0), 0) : 0), 0);
   if (p.popUsed + queued + def.pop > armyCap(world, player)) return `Army limit ${armyCap(world, player)} (grows with population)`;
-  const price = Math.round(cost.credits * armyFactor(world, player).cost);
+  const price = recruitPrice(world, player, type);
   if (world.city!.players[player]!.credits < price) return `Needs ₡${price}`;
   for (const [g, n] of Object.entries(cost.goods) as Array<[GoodId, number]>) {
     if (get(b.city.stock, g) < n) return `Needs ${n} ${g} here (trucks bring it)`;
@@ -73,7 +73,7 @@ export function recruit(world: World, player: number, b: Building, type: UnitTyp
   if (why) return why;
   const cost = UNIT_ECON[type]!;
   const pc = world.city!.players[player]!;
-  const price = Math.round(cost.credits * armyFactor(world, player).cost);
+  const price = recruitPrice(world, player, type);
   pc.credits -= price;
   pc.year.military += price;
   for (const [g, n] of Object.entries(cost.goods) as Array<[GoodId, number]>) b.city!.stock[g] = get(b.city!.stock, g) - n;
@@ -90,24 +90,45 @@ export const WEARINESS = { max: 0.25, years: 2 } as const;
  */
 export const SUPPLY = { radius: 30, attrition: 0.004, heal: 0.01 } as const;
 
-function updateSupply(world: World): void {
-  const city = world.city!;
-  const posts = world.buildings.filter((b) => b.complete && (b.type === 'town_hall' || b.type === 'regional_office' || b.type === 'supply_depot'));
+function supplyPosts(world: World): Building[] {
+  return world.buildings.filter((b) => b.complete && (b.type === 'town_hall' || b.type === 'regional_office' || b.type === 'supply_depot'));
+}
+
+/** Whether a land unit is near its supply, at home, or wearing down out of supply. */
+function supplyOf(world: World, u: Unit, posts: readonly Building[]): 'near' | 'home' | 'cut' {
   const r2 = SUPPLY.radius * SUPPLY.radius;
+  if (posts.some((b) => b.owner === u.owner && (b.x - u.x) * (b.x - u.x) + (b.y - u.y) * (b.y - u.y) <= r2)) return 'near';
   const map = world.map;
+  const reg = map.region[Math.floor(u.y) * map.width + Math.floor(u.x)] ?? 0;
+  return world.city!.regionOwner[reg] === u.owner ? 'home' : 'cut';
+}
+
+const needsSupply = (u: Unit) => u.def.domain === 'land' && !u.carrier && !u.def.builder;
+
+/** A player's units that are out of supply and losing health. */
+export function unsupplied(world: World, player: number): Unit[] {
+  const posts = supplyPosts(world);
+  return world.units.filter((u) => u.owner === player && needsSupply(u) && supplyOf(world, u, posts) === 'cut');
+}
+
+function updateSupply(world: World): void {
+  const posts = supplyPosts(world);
   for (const u of world.units) {
-    if (u.def.domain !== 'land' || u.carrier || u.def.builder) continue;
-    const supplied = posts.some((b) => b.owner === u.owner && (b.x - u.x) * (b.x - u.x) + (b.y - u.y) * (b.y - u.y) <= r2);
-    if (supplied) {
+    if (!needsSupply(u)) continue;
+    const s = supplyOf(world, u, posts);
+    if (s === 'near') {
       // Mend when not fighting (no shot for 5 s).
       if (u.firedAgo > 75 && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * SUPPLY.heal);
-      continue;
+    } else if (s === 'cut') {
+      u.hp -= u.maxHp * SUPPLY.attrition;
+      if (u.hp <= 0) world.removeUnit(u, 'attrition', true);
     }
-    const reg = map.region[Math.floor(u.y) * map.width + Math.floor(u.x)] ?? 0;
-    if (city.regionOwner[reg] === u.owner) continue;
-    u.hp -= u.maxHp * SUPPLY.attrition;
-    if (u.hp <= 0) world.removeUnit(u, 'attrition', true);
   }
+}
+
+/** What this player pays to recruit a unit. */
+export function recruitPrice(world: World, player: number, type: UnitTypeId): number {
+  return Math.round((UNIT_ECON[type]?.credits ?? 0) * armyFactor(world, player).cost);
 }
 
 /** Debt at which unpaid units start to desert. */

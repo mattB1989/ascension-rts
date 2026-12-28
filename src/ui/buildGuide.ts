@@ -7,10 +7,12 @@ import { CITY_PALETTE } from '../data/city.ts';
 import { GOODS, sumTiers, type GoodId } from '../data/goods.ts';
 import type { BuildingDef } from '../data/types.ts';
 import { cityPlacementProblem } from '../sim/city/place.ts';
-import { unlockPath, type PathStep } from '../sim/city/unlocks.ts';
+import { landSuits, unlockPath, type PathStep } from '../sim/city/unlocks.ts';
 import { Deposit, Terrain } from '../sim/map.ts';
 import { footprintAt } from '../sim/placement.ts';
 import type { World } from '../sim/world.ts';
+
+export { landSuits };
 
 const defOf = (type: string): BuildingDef | undefined => (BUILDINGS as Record<string, BuildingDef | undefined>)[type];
 
@@ -20,21 +22,6 @@ export const buildName = (type: string): string => TOOL_NAMES[type] ?? defOf(typ
 
 // ---------------------------------------------------------------------------
 // What to do first
-
-/** Whether the player's regions have what `type` stands on (going by each region's counts). */
-export function landSuits(world: World, player: number, type: string): boolean {
-  const mine = world.map.regions.filter((_, i) => world.city!.regionOwner[i + 1] === player);
-  switch (defOf(type)?.placement) {
-    case 'oil': return mine.some((r) => r.oil > 0);
-    case 'ore': return mine.some((r) => r.ore > 0);
-    case 'stone': return mine.some((r) => r.stone > 0);
-    case 'rare': return mine.some((r) => r.rare > 0);
-    case 'uranium': return mine.some((r) => r.uranium > 0);
-    case 'freshWater': return mine.some((r) => r.river > 0);
-    case 'coast': return mine.some((r) => r.coast + r.river > 0);
-    default: return true;
-  }
-}
 
 /** The power plant to suggest: oil, unless the land has none; then a dam, then wind. */
 export function powerChoice(world: World, player: number): string {

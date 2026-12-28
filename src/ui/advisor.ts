@@ -2,12 +2,14 @@
 // plain words, with one button to act on it. A handful of rules, ranked by how
 // urgent they are; the HUD shows the top three.
 
-import { HOUSE_LEVELS } from '../data/city.ts';
+import { HOUSE_LEVELS, VICTORY } from '../data/city.ts';
 import { GOODS, sumTiers, type GoodId } from '../data/goods.ts';
 import { nextAge } from '../sim/city/ages.ts';
 import { latestReport } from '../sim/city/intel.ts';
-import { atWar } from '../sim/city/military.ts';
-import { opinionOf } from '../sim/city/treaties.ts';
+import { ATTACK_OPINION, attackForce } from '../ai/cityBot.ts';
+import { atWar, unsupplied } from '../sim/city/military.ts';
+import { hasTreaty, opinionOf } from '../sim/city/treaties.ts';
+import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
 import { get } from '../sim/city/state.ts';
 import type { World } from '../sim/world.ts';
 import { buildName, powerChoice } from './buildGuide.ts';
@@ -26,6 +28,24 @@ export interface Advice {
 
 /** What builds each material. */
 const MAKER: Partial<Record<GoodId, string>> = { lumber: 'sawmill', concrete: 'cement_works', steel: 'steel_mill', food: 'food_plant', goods: 'goods_factory', fuel: 'oil_refinery', electronics: 'electronics_plant' };
+
+/** A nation that would attack `me`, or nearly could: the rule its AI goes by. */
+function couldAttack(world: World, nation: number, me: number, army: number): boolean {
+  const bot = world.city!.bots.find((b) => b.player === nation && b.nation);
+  if (!bot || hasTreaty(world, nation, me, 'peace') || opinionOf(world, nation, me) >= ATTACK_OPINION) return false;
+  return army >= attackForce(world, bot, me) * 0.75;
+}
+
+/** A way to win that a rival is well on its way to (60%, in an age that counts), or null. */
+export function rivalThreat(world: World, player: number): { name: string; text: string } | null {
+  if (world.buildings.some((b) => b.owner === player && b.type === 'space_elevator')) {
+    const p = victoryProgress(world, player).find((g) => g.kind === 'space')!;
+    return { name: VICTORY_NAMES.space, text: p.text };
+  }
+  if (world.city!.players[player]!.age < VICTORY.minAge) return null;
+  const best = victoryProgress(world, player).filter((g) => g.kind !== 'conquest').sort((a, b) => b.frac - a.frac)[0];
+  return best && best.frac >= 0.6 ? { name: VICTORY_NAMES[best.kind], text: best.text } : null;
+}
 
 export function advise(world: World, me: number): Advice[] {
   const city = world.city!;
@@ -49,19 +69,37 @@ export function advise(world: World, me: number): Advice[] {
         why: barracks ? 'Train troops at your Barracks (click it), and garrison infantry in your Town Hall.' : 'Build a Barracks (Military) and train riflemen; garrisoned infantry defend a seat.',
         action: barracks ? { kind: 'goto', x: barracks.x, y: barracks.y } : { kind: 'build', type: 'barracks' }, label: barracks ? 'Show Barracks' : 'Build Barracks',
       });
-    } else if (!war && theirs >= Math.max(6, army * 2) && opinionOf(world, n.id, me) < 0) {
-      out.push({ severity: 2, icon: '🛡', text: `${n.name} dislikes you and has ${theirs} units to your ${army}`, why: 'Some defence makes an attack less tempting: a Barracks, a few riflemen, a bunker by the Town Hall.', action: { kind: 'build', type: has('barracks') ? 'bunker' : 'barracks' }, label: has('barracks') ? 'Build Bunker' : 'Build Barracks' });
+    } else if (!war && couldAttack(world, n.id, me, theirs)) {
+      out.push({ severity: 2, icon: '🛡', text: `${n.name} may attack: ${theirs} units to your ${army}`, why: 'They go for neighbours they are not fond of who look weak. More troops, or a peace pact (🤝), keeps them away.', action: { kind: 'build', type: has('barracks') ? 'bunker' : 'barracks' }, label: has('barracks') ? 'Build Bunker' : 'Build Barracks' });
     }
     if ((war || opinionOf(world, n.id, me) < -20) && !latestReport(world, me, n.id)) {
       out.push({ severity: war ? 2 : 1, icon: '🕵', text: `Find ${n.name}'s weak points`, why: 'A spy report shows what to bomb or sabotage: their key power plant, their only steel mill, undefended seats.', action: { kind: 'panel', panel: 'intel' }, label: 'Intelligence' });
     }
   }
 
+  const cut = unsupplied(world, me);
+  if (cut.length) {
+    out.push({ severity: 3, icon: '🚚', text: `${cut.length} unit${cut.length > 1 ? 's are' : ' is'} out of supply and losing health`, why: 'Away from home, troops need a Supply Depot, Town Hall or Regional Office of yours within 30 tiles. Pull them back, or build a depot nearer.', action: { kind: 'goto', x: cut[0]!.x, y: cut[0]!.y }, label: 'Show' });
+  }
+
+  // A rival close to winning.
+  if (city.victory.on && city.victory.winner < 0) {
+    for (const n of nations) {
+      const best = rivalThreat(world, n.id);
+      if (best) out.push({ severity: 2, icon: '🏆', text: `${n.name} is close to a ${best.name}`, why: `${best.text}. Embargo them, win over city-states before they do, or take their land.`, action: { kind: 'panel', panel: 'ages' }, label: 'Progress' });
+    }
+  }
+
   // Power.
   const plant = powerChoice(world, me);
   const more = { action: { kind: 'build', type: plant } as AdviceAction, label: `Build ${buildName(plant)}` };
-  if (pc.powerDemand > pc.powerSupply + 0.5) {
+  const dark = pc.powerDark ?? Math.max(0, pc.powerDemand - pc.powerSupply);
+  if (dark > 0.5 && pc.powerSupply >= pc.powerDemand) {
+    out.push({ severity: 3, icon: '⚡', text: `${Math.round(dark)} MW of buildings have no power`, why: 'Enough is made, but not on their roads: power travels along roads, so join them to a power plant\'s.' });
+  } else if (dark > 0.5) {
     out.push({ severity: 3, icon: '⚡', text: `Power shortage: ${Math.round(pc.powerDemand)} MW needed, ${Math.round(pc.powerSupply)} MW made`, why: 'Houses without power lose a level and their technicians. Build a power plant (it burns oil) or a hydro plant on a river.', ...more });
+  } else if (pc.powerDemand > pc.powerSupply + 0.5) {
+    out.push({ severity: 1, icon: '🔋', text: `Running on stored power (${Math.round(pc.powerDemand)} MW used, ${Math.round(pc.powerSupply)} MW made)`, why: 'Fine for a calm spell or a night. If it goes on, storage runs out: add power.', ...more });
   } else if (pc.powerSupply > 0 && pc.powerDemand > pc.powerSupply * 0.85) {
     out.push({ severity: 1, icon: '⚡', text: `Power nearly maxed out (${Math.round(pc.powerDemand)} of ${Math.round(pc.powerSupply)} MW)`, why: 'Add power before the next houses grow.', ...more });
   }
@@ -110,10 +148,12 @@ export function advise(world: World, me: number): Advice[] {
   }
 
   // Jobs and workers.
-  const unemployed = sumTiers(pc.population) - sumTiers(pc.employed);
+  // Only part of the people work (the workforce); settlers stop coming once 12% of it is idle.
+  const workforce = sumTiers(pc.workforce);
+  const unemployed = workforce - sumTiers(pc.employed);
   const vacancies = sumTiers(pc.jobs) - sumTiers(pc.employed);
-  const techIdle = pc.population[1] - pc.employed[1];
-  if (pop > 60 && unemployed > pop * 0.25) {
+  const techIdle = pc.workforce[1] - pc.employed[1];
+  if (pop > 60 && unemployed > Math.max(5, workforce * 0.12)) {
     if (techIdle > unemployed / 2) out.push({ severity: 2, icon: '🏭', text: `${unemployed} people are out of work, mostly technicians`, why: 'Technicians want skilled jobs: steel mills, refineries, power plants, research institutes, schools and clinics.', action: { kind: 'build', type: has('steel_mill') ? 'research_institute' : 'steel_mill' }, label: has('steel_mill') ? 'Build Institute' : 'Build Steel Mill' });
     else out.push({ severity: 2, icon: '🏭', text: `${unemployed} people are out of work`, why: 'Jobless people are unhappy and pay less: build industry (a sawmill, a quarry, a food plant) near the houses.', action: { kind: 'build', type: has('sawmill') ? 'quarry' : 'sawmill' }, label: has('sawmill') ? 'Build Quarry' : 'Build Sawmill' });
   }

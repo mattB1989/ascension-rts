@@ -8,7 +8,8 @@
 //   node --experimental-strip-types --no-warnings tools/tournament.ts [games] [size] [years] [difficulty] [biomes] [jobs]
 //   (jobs: games at once; default half the cores, fewer if free memory is short)
 //   (env SPREAD=1: a new map every game; PLAY_ON=1: keep playing after a win, to time the ages;
-//   CACHE=dir: save each game's result there and reuse saved ones, so a stopped run can resume)
+//   CACHE=dir: save each game's result there and reuse saved ones, so a stopped run can resume;
+//   GRADUAL=1: every nation under gradual unlocks, like the player)
 //   e.g. tools/tournament.ts 8 256 30 normal temperate,arid,lakeland 2
 //
 // Each game runs in its own child process (`jobs` at a time). One game alone:
@@ -62,6 +63,7 @@ function playGame(seed: number, size: number, years: number, difficulty: Difficu
   city.bots.push(newBot(0, Infinity, true, difficulty));
   const seats = world.players.filter((p) => p.role === 'human' || p.role === 'nation').map((p) => p.id);
   seats.forEach((id, k) => {
+    if (process.env.GRADUAL === '1') city.players[id]!.gradual = true;
     const bot = city.bots.find((b) => b.player === id && b.nation)!;
     bot.personality = STRATEGIES[(k + rotation) % STRATEGIES.length];
   });

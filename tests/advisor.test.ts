@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { attackForce } from '../src/ai/cityBot.ts';
+import { createCity } from '../src/sim/city/index.ts';
+import { addCityBuilding } from '../src/sim/city/place.ts';
+import { unsupplied } from '../src/sim/city/military.ts';
+import { unlockProblem } from '../src/sim/city/unlocks.ts';
+import { suggestSites } from '../src/ai/cityBot.ts';
+import { advise } from '../src/ui/advisor.ts';
+
+const town = (nations = 0) => createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations, gradual: true });
+const says = (w: ReturnType<typeof town>, re: RegExp) => advise(w, 0).some((a) => re.test(a.text));
+
+test('only the workforce counts as jobless', () => {
+  const world = town();
+  const pc = world.city!.players[0]!;
+  pc.population = [200, 0, 0, 0];
+  pc.workforce = [100, 0, 0, 0];
+  pc.employed = [98, 0, 0, 0];
+  pc.jobs = [160, 0, 0, 0];
+  assert.ok(!says(world, /out of work/));
+  assert.ok(says(world, /62 jobs unfilled/));
+  pc.employed = [70, 0, 0, 0];
+  assert.ok(says(world, /^30 people are out of work/));
+});
+
+test('storage covering a gap is not a power shortage; a dark building is', () => {
+  const world = town();
+  const lines = [...Array(30).keys()].map((k) => [world.buildings[0]!.tx + k, world.buildings[0]!.ty + 5] as [number, number]);
+  world.step([{ kind: 'road', player: 0, tiles: lines }]);
+  for (let k = 0; k < 6; k++) {
+    const h = addCityBuilding(world, 'house', 0, ...suggestSites(world, 0, 'house')[0]!, true);
+    h.city!.level = k ? 1 : 2; // one terrace: the battery needs a technician
+    h.city!.residents = 10;
+  }
+  const at = suggestSites(world, 0, 'battery_storage')[0]!;
+  const cell = addCityBuilding(world, 'battery_storage', 0, ...at, true);
+  cell.city!.stored = 1000;
+  const heard: string[] = [];
+  const run = () => { for (let i = 0; i < 15; i++) world.step(); for (const e of world.events) if (e.kind === 'notify') heard.push(e.text); };
+  run();
+  const pc = world.city!.players[0]!;
+  assert.ok(pc.powerDemand > pc.powerSupply + 0.5, `demand ${pc.powerDemand}`);
+  assert.equal(pc.powerDark, 0);
+  assert.ok(!says(world, /Power shortage/) && says(world, /stored power/));
+  cell.city!.stored = 0;
+  run();
+  assert.ok(pc.powerDark! > 0.5);
+  assert.ok(says(world, /Power shortage/));
+});
+
+test('a nation strong enough to attack by its own rule is warned about, not only a hostile one', () => {
+  const world = town(1);
+  const bot = world.city!.bots.find((b) => b.nation)!;
+  const hall = world.buildings.find((b) => b.owner === bot.player)!;
+  assert.ok(!says(world, /may attack/));
+  for (let i = 0; i < Math.ceil(attackForce(world, bot, 0)); i++) world.spawnUnit('rifleman', bot.player, hall.x + i * 0.3, hall.y + 5);
+  assert.ok(says(world, /may attack/));
+});
+
+test('troops far from home are reported as out of supply', () => {
+  const world = town(1);
+  const enemy = world.buildings.find((b) => b.owner === 1)!;
+  world.spawnUnit('rifleman', 0, world.buildings[0]!.x, world.buildings[0]!.y + 5);
+  assert.equal(unsupplied(world, 0).length, 0);
+  world.spawnUnit('rifleman', 0, enemy.x, enemy.y + 6);
+  assert.equal(unsupplied(world, 0).length, 1);
+  assert.ok(says(world, /out of supply/));
+});
+
+test('no stone in the land: cement is not locked for ever behind a quarry', () => {
+  const world = town();
+  assert.match(unlockProblem(world, 0, 'cement_works')!, /quarry/);
+  world.map.regions.forEach((r, i) => { if (world.city!.regionOwner[i + 1] === 0) r.stone = 0; });
+  assert.equal(unlockProblem(world, 0, 'cement_works'), null);
+});

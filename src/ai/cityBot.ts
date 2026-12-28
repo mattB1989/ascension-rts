@@ -10,6 +10,7 @@ import { nextAge } from '../sim/city/ages.ts';
 import { sumTiers, YEAR_SECONDS, type GoodId } from '../data/goods.ts';
 import type { Command } from '../sim/commands.ts';
 import { cityBuildProblem, cityPlacementProblem, landYield } from '../sim/city/place.ts';
+import { landSuits, nextUnlock, unlockProblem } from '../sim/city/unlocks.ts';
 import { roadProblem } from '../sim/city/roads.ts';
 import { get } from '../sim/city/state.ts';
 import type { Building, Unit } from '../sim/types.ts';
@@ -227,7 +228,7 @@ function gridRing(world: World, bot: BotState, cx: number, cy: number, r: number
 }
 
 /** Best spot for a raw producer anywhere in our land, plus a road to it. */
-function rawSpot(world: World, player: number, type: BuildingTypeId): { spot: [number, number]; road: Array<[number, number]> } | null {
+function rawSpot(world: World, player: number, type: BuildingTypeId, minYield = 0.5): { spot: [number, number]; road: Array<[number, number]> } | null {
   const def = buildingDef(type);
   const th = hall(world, player)!;
   const map = world.map;
@@ -238,7 +239,7 @@ function rawSpot(world: World, player: number, type: BuildingTypeId): { spot: [n
       const reg = map.region[ty * map.width + tx]!;
       if (!reg || world.city!.regionOwner[reg] !== player) continue;
       const { yield: y } = landYield(map, def, tx, ty);
-      if (y < 0.5) continue;
+      if (y < minYield) continue;
       const d = Math.sqrt((tx - th.x) * (tx - th.x) + (ty - th.y) * (ty - th.y));
       const score = y - d / 120;
       if (score <= bestScore) continue;
@@ -249,8 +250,21 @@ function rawSpot(world: World, player: number, type: BuildingTypeId): { spot: [n
   }
   if (!best) return null;
   if (touchesRoad(world, best[0], best[1], def.size[0], def.size[1])) return { spot: best, road: [] };
-  const road = roadTo(world, player, best[0], best[1] + def.size[1], best, def.size);
+  const road = roadFrom(world, player, best, def.size);
   return road ? { spot: best, road } : null;
+}
+
+/** The shortest road from any side of a footprint to our own network. */
+function roadFrom(world: World, player: number, spot: [number, number], size: readonly [number, number]): Array<[number, number]> | null {
+  const [tx, ty] = spot;
+  const [w, h] = size;
+  let best: Array<[number, number]> | null = null;
+  for (const [x, y] of [[tx, ty + h], [tx + w, ty], [tx, ty - 1], [tx - 1, ty]] as const) {
+    if (x < 0 || y < 0 || x >= world.map.width || y >= world.map.height) continue;
+    const r = roadTo(world, player, x, y, spot, size);
+    if (r && (!best || r.length < best.length)) best = r;
+  }
+  return best;
 }
 
 /** A road the bot may lay for its own town: allowed, and on its own or unclaimed land (not through city-states). */
@@ -419,6 +433,54 @@ function place(world: World, bot: BotState, type: BuildingTypeId, near?: [number
   reserved.push([spot[0], spot[1], def.size[0], def.size[1]]);
   return [{ kind: 'place', player: bot.player, building: type, tx: spot[0], ty: spot[1] }];
 }
+
+/** Good spots for `n` buildings of a kind, the way the AI picks its own (for the player's guide; changes nothing). */
+export function suggestSites(world: World, player: number, type: BuildingTypeId, n = 1): Array<[number, number]> {
+  const th = hall(world, player);
+  // Trade ports: checking the sea lanes of a whole coast takes seconds.
+  if (!th || type === 'trade_port') return [];
+  reserved = [];
+  const def = buildingDef(type);
+  const out: Array<[number, number]> = [];
+  if (type === 'regional_office') {
+    // Where the AI would expand to, on what this player's land lacks.
+    const as = newBot(player);
+    as.noLand = Object.keys(BUILDINGS).filter((t) => !landSuits(world, player, t));
+    for (const c of expand(world, as)) if (c.kind === 'place') out.push([c.tx, c.ty]);
+    return out;
+  }
+  if (def.placement !== 'land') {
+    // Good land if there is any, else whatever will do.
+    const r = rawSpot(world, player, type) ?? rawSpot(world, player, type, 0.01);
+    if (r) out.push(r.spot);
+    return out;
+  }
+  const [cx, cy] = (def.econ?.service ? houseCentre(world, player) : undefined) ?? [th.x, th.y];
+  for (let i = 0; i < n; i++) {
+    const spot = spotByRoad(world, player, type, cx, cy, 40);
+    if (!spot) break;
+    out.push(spot);
+    reserved.push([spot[0], spot[1], def.size[0], def.size[1]]);
+  }
+  reserved = [];
+  return out;
+}
+
+/** A road from a building to the player's own network (null: no way found). */
+export function suggestRoad(world: World, player: number, b: Building): Array<[number, number]> | null {
+  const th = hall(world, player);
+  const near = roadFrom(world, player, [b.tx, b.ty], [b.w, b.h]);
+  if (near || !th || b.ty + b.h >= world.map.height || roadProblem(world, player, b.tx, b.ty + b.h) !== null) return near;
+  return longRoad(world, player, (b.ty + b.h) * world.map.width + b.tx, Math.floor(th.x), Math.floor(th.y), 120000, [b.tx, b.ty, b.w, b.h]);
+}
+
+/** Army a nation wants before it attacks `target` (it must also dislike them enough: see ATTACK_OPINION). */
+export function attackForce(world: World, bot: BotState, target: number): number {
+  return Math.max(6, armyOf(world, target).length * DIFFICULTY[bot.difficulty].warRatio * traits(bot).war);
+}
+
+/** A nation leaves alone those it likes this much. */
+export const ATTACK_OPINION = 40;
 
 /** Decide what to do this second. Returns commands to issue. */
 export function botStep(world: World, bot: BotState): Command[] {
@@ -805,8 +867,16 @@ function townStep(world: World, bot: BotState): Command[] {
   const skip = (type: string, why: string) => {
     if (botTrace.player === p) botTrace.log.push(`${type}: ${why}`);
   };
-  for (const [cond, type] of wants) {
+  const fits = (t: string) => landSuits(world, p, t) && !bot.noLand.includes(t);
+  for (const [cond, wanted] of wants) {
     if (!cond) continue;
+    // Still locked (gradual unlocks): build what opens it instead, if that is something to build.
+    let type = wanted;
+    if (unlockProblem(world, p, wanted)) {
+      const first = nextUnlock(world, p, wanted, fits);
+      if (!first) { skip(wanted, 'locked'); continue; }
+      type = first as BuildingTypeId;
+    }
     // One of a kind at a time: wait for the last one to be finished.
     if (type !== 'house' && world.buildings.some((b) => b.owner === p && b.type === type && !b.complete)) { skip(type, 'one under construction'); continue; }
     // Producers of building materials are never held back: everything else waits on them.
@@ -1073,11 +1143,10 @@ function militaryStep(world: World, bot: BotState): Command[] {
       return home && s ? Math.hypot(s.x - home.x, s.y - home.y) : 1e9;
     };
     const rivals = world.players
-      .filter((o) => o.id !== p && !o.defeated && (o.role !== 'cityState' || warlike) && !hasTreaty(world, p, o.id, 'peace') && opinionOf(world, p, o.id) < 40)
+      .filter((o) => o.id !== p && !o.defeated && (o.role !== 'cityState' || warlike) && !hasTreaty(world, p, o.id, 'peace') && opinionOf(world, p, o.id) < ATTACK_OPINION)
       .sort((a, b) => dist(a.id) - dist(b.id) || a.id - b.id);
     for (const o of rivals) {
-      const theirs = armyOf(world, o.id).length;
-      if (army.length >= Math.max(6, theirs * d.warRatio * tr.war)) {
+      if (army.length >= attackForce(world, bot, o.id)) {
         out.push({ kind: 'declareWar', player: p, target: o.id });
         bot.log.push(`war on ${o.name}`);
         break;

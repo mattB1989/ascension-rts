@@ -163,7 +163,7 @@ original **Twin Shores** skirmish.
   step you can take now. Right click a deposit, shore, farmland or forest on your land (on a phone,
   tap it) for the buildings that belong there; ordinary land offers nothing.
 - **Information**: click anything to see what it needs and why it isn't working; 📦 goods made
-  and used, ₡ budget and tax rate; pause and 1× / 2× / 4× / 8× speed; saves (and an autosave
+  and used, ₡ budget and tax rate; pause and 1× / 2× / 4× / 8× speed (the top bar wraps in a narrow window, so every button stays in reach); saves (and an autosave
   every game year) stay in the browser.
 
 **Skirmish (M1–M3):** the RTS groundwork: Twin Shores, engineers and ore, the full Modern

@@ -147,7 +147,10 @@ export function advise(world: World, me: number): Advice[] {
       const losing = houses.filter((h) => !h.city!.needs.water && (HOUSE_LEVELS[h.city!.level]!.needs as readonly string[]).includes('water')).length;
       const source = mine.filter((b) => b.type === 'pumping_station' || b.type === 'water_well');
       const pump = landSuits(world, me, 'pumping_station') && !unlockProblem(world, me, 'pumping_station');
-      const fix: Pick<Advice, 'why' | 'action' | 'label'> = source.some((b) => b.complete)
+      const dry = mine.some((b) => b.type === 'water_tower' && /^(No|Not enough) water/.test(b.city?.status ?? ''));
+      const fix: Pick<Advice, 'why' | 'action' | 'label'> = dry && !source.some((b) => !b.complete)
+        ? { why: 'Your Water Towers have room, but your pumps give all they can: a Water Well serves 200 people, a Pumping Station 600.', action: { kind: 'build', type: pump ? 'pumping_station' : 'water_well' }, label: pump ? 'Build Pumping Station' : 'Build Water Well' }
+        : source.some((b) => b.complete)
         ? { why: 'Water Towers spread water to the houses near them; check that pumps share their roads.', action: { kind: 'build', type: 'water_tower' }, label: 'Build Water Tower' }
         : source.length
           ? { why: `The ${source[0]!.def.name} is being built. Then place a Water Tower near the houses, on the same roads.` }

@@ -9,7 +9,8 @@ import { OUTPUT_CAP, storageSpace } from '../sim/city/logistics.ts';
 import { get } from '../sim/city/state.ts';
 import type { Building } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
-import { buildName } from './buildGuide.ts';
+import { unlockProblem } from '../sim/city/unlocks.ts';
+import { buildName, landSuits } from './buildGuide.ts';
 import { flow, flows, imported, RUNNING_OUT, yearsText } from './flows.ts';
 
 export interface Bottleneck {
@@ -67,6 +68,10 @@ function blockage(world: World, b: Building): Found | null {
   if (s.startsWith('No workers') || s.startsWith('No staff')) return { icon: '👷', stopped: true, over: OVER.stopped, text: `${name}: no workers`, fix: 'Everyone who could work here has a job already, or lives on other roads: it needs more people of the right kind on these roads.' };
   if (s.startsWith('No power')) return { icon: '⚡', stopped: true, over: OVER.stopped, text: `${name}: no power`, fix: 'Build a power station on the same roads, or add to the ones you have.' };
   if (s.startsWith('Empty: waiting for food')) return { icon: '🍞', stopped: true, over: OVER.input, text: `${name}: no food to sell`, fix: 'Food comes from a Food Plant (fed by farms) or a Fishing Harbour on the same roads.' };
+  if (s.startsWith('Not enough water')) {
+    const pump = landSuits(world, b.owner, 'pumping_station') && !unlockProblem(world, b.owner, 'pumping_station');
+    return { icon: '💧', stopped: false, over: OVER.stopped, text: `${name}: not enough water for the houses it reaches`, fix: `Your pumps give all they can (a Water Well serves 200 people, a Pumping Station 600): add ${pump ? 'a Pumping Station by the river' : 'another Water Well'} on the same roads.` };
+  }
   if (s.startsWith('No water')) return { icon: '💧', stopped: true, over: OVER.stopped, text: `${name}: no water to spread`, fix: 'Build a Water Well or a Pumping Station on the same roads.' };
   if (s.startsWith('Blockaded') || s.startsWith('No route')) return { icon: '🚢', stopped: true, over: OVER.stopped, text: `${name}: ${s.charAt(0).toLowerCase()}${s.slice(1)}`, fix: 'Ships must reach it from the open sea: clear the way, or trade by road (🤝).' };
   if (s.startsWith('Storage full')) {

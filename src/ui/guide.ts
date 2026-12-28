@@ -353,7 +353,7 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
       const type = foodNext();
       now = first([type, 'Your markets are running empty. Two farms or so keep each Food Plant busy.']);
     }
-    if (!now && starved('water_tower', 'No water')) now = first([landSuits(world, me, 'pumping_station') ? 'pumping_station' : 'water_well', 'A Water Tower has no water to spread: it needs more pumped.']);
+    if (!now && (starved('water_tower', 'No water') || starved('water_tower', 'Not enough water'))) now = first([landSuits(world, me, 'pumping_station') ? 'pumping_station' : 'water_well', 'A Water Tower has no water to spread: it needs more pumped.']);
     if (!now && pc.powerSupply > 0 && pc.powerDemand > pc.powerSupply * 0.9) now = first([powerChoice(world, me), `Your ${Math.round(pc.powerSupply)} MW are nearly used up, and houses without power shrink.`]);
   }
 

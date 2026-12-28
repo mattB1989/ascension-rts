@@ -403,6 +403,8 @@ function coverage(world: World): void {
       }
       capacity = Math.min(capacity, left);
     }
+    // The tower could serve more: what is pumped is the limit.
+    const scarce = svc.kind === 'water' && capacity < svc.capacity;
     let used = 0;
     searchRoads(world, c.access, svc.radius, (tile) => {
       const list = idx.get(tile);
@@ -412,7 +414,10 @@ function coverage(world: World): void {
         const hc = h.city!;
         if (hc.covered[svc.kind]) continue;
         const r = Math.max(1, hc.residents);
-        if (used + r > capacity) return true;
+        if (used + r > capacity) {
+          if (scarce) c.status = 'Not enough water: pumps give all they can';
+          return true;
+        }
         used += r;
         hc.covered[svc.kind] = true;
         if (svc.kind === 'market') hc.market = s.id;

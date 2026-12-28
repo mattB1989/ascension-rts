@@ -152,3 +152,31 @@ test('room: places in houses, jobs, and how many people those jobs keep', () => 
   const n = capacity(world, 0).jobsFor;
   assert.ok(at(n - 2) && !at(n + 2), `settlers stop at about ${n}`);
 });
+
+test('a tower with room but too little water behind it: more pumps, not more towers', () => {
+  const world = town();
+  const hall = world.buildings[0]!;
+  world.step([{ kind: 'road', player: 0, tiles: [...Array(30).keys()].map((k) => [hall.tx + k, hall.ty + 5] as [number, number]) }]);
+  const put = (type: 'house' | 'water_well' | 'water_tower') => addCityBuilding(world, type, 0, ...suggestSites(world, 0, type)[0]!, true);
+  put('water_well');
+  const tower = put('water_tower');
+  const homes = [...Array(10)].map(() => put('house'));
+  for (const h of homes) Object.assign(h.city!, { level: 3, residents: 30 });
+  // 300 people, 200 people's worth of water, a tower for 400.
+  for (let i = 0; i < 15 * 12; i++) {
+    for (const h of homes) h.city!.residents = 30;
+    world.step();
+  }
+  assert.ok(tower.city!.served > 100 && tower.city!.served <= 200, `served ${tower.city!.served}`);
+  assert.match(tower.city!.status, /^Not enough water/);
+  const a = advise(world, 0).find((x) => x.icon === '💧')!;
+  assert.match(a.why, /pumps give all they can/);
+  assert.ok(a.action?.kind === 'build' && ['water_well', 'pumping_station'].includes(a.action.type));
+  put('water_well');
+  for (let i = 0; i < 15 * 12; i++) {
+    for (const h of homes) h.city!.residents = 30;
+    world.step();
+  }
+  assert.equal(tower.city!.status, '');
+  assert.ok(homes.every((h) => h.city!.needs.water));
+});

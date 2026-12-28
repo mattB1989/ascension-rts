@@ -36,7 +36,8 @@ import type { InputController } from './input.ts';
 import type { Minimap } from './minimap.ts';
 import type { Selection } from './selection.ts';
 import { setOverlay } from '../render/fog.ts';
-import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, siteOverlay, type OverlayKind, type OverlayMark } from './overlays.ts';
+import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, siteOverlay, type OverlayKind, type OverlayMark, type OverlayResult } from './overlays.ts';
+import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -98,6 +99,11 @@ export class CityHud {
   private siteType = '';
   private siteSpots = 0;
   private siteState = '';
+  /** The overlay as last worked out, and what the building being placed would reach, drawn over it. */
+  private ground: OverlayResult | null = null;
+  private reach: ReachPreview | null = null;
+  private reachKey = '';
+  private reachAt = 0;
   private pinsKey = '';
   private readonly overlayBar: HTMLDivElement;
   private panelKind: PanelKind | null = null;
@@ -578,13 +584,19 @@ export class CityHud {
     this.overlayBar.innerHTML = `<div class="ov-btns">${OVERLAYS.map((o) => `<button class="ov ${o.id === active ? 'on' : ''}" data-action="overlay" data-arg="${o.id}" title="${o.name}">${o.icon}<span>${o.name}</span></button>`).join('')}</div>${info ? `<div class="ov-legend">${info.legend}</div>` : ''}`;
   }
 
-  /** Show the chosen overlay, or the one that fits what is being placed; refresh once a second. */
+  /**
+   * Show the chosen overlay, or the one that fits what is being placed (refreshed once a
+   * second), and over it what the building would reach from where it is held.
+   */
   private updateOverlay(now: number): void {
-    const placing = this.input.placing?.type;
+    const pl = this.input.placing;
+    const placing = pl?.type;
     const auto = placing ? overlayFor(placing) : null;
     // The land overlay gives way to the more useful "where can this go".
     const want = this.overlay && !(this.overlay === 'land' && auto === 'site') ? this.overlay : auto;
     const siteType = want === 'site' ? placing! : '';
+    const me = this.game.humanPlayer;
+    let redraw = false;
     this.updatePins(placing ?? '');
     if (want !== this.shownOverlay || siteType !== this.siteType) {
       this.shownOverlay = want;
@@ -592,25 +604,31 @@ export class CityHud {
       this.overlayAt = 0;
       this.overlayEvery = 0;
       this.siteState = '';
-      if (!want) {
-        setOverlay(null);
-        this.onMarks([]);
-      }
+      this.ground = null;
+      redraw = true;
       this.renderOverlayBar();
     }
     if (want && now - this.overlayAt > this.overlayEvery) {
       this.overlayAt = now;
-      const me = this.game.humanPlayer;
       const state = want === 'site' ? siteKey(this.world) : '';
-      if (state && state === this.siteState) return;
-      this.siteState = state;
-      const site = want === 'site' ? siteOverlay(this.world, siteType as BuildingTypeId, me) : null;
-      if (site) this.siteSpots = site.spots;
-      const r = site ?? computeOverlay(this.world, want, me);
-      setOverlay(r.tiles);
-      this.onMarks(r.marks);
-      this.overlayEvery = Math.max(1000, (performance.now() - now) * 25);
+      if (!state || state !== this.siteState) {
+        this.siteState = state;
+        const site = want === 'site' ? siteOverlay(this.world, siteType as BuildingTypeId, me) : null;
+        if (site) this.siteSpots = site.spots;
+        this.ground = site ?? computeOverlay(this.world, want, me);
+        this.overlayEvery = Math.max(1000, (performance.now() - now) * 25);
+        redraw = true;
+      }
     }
+    const key = pl && reachOf(this.world, pl.type, me) ? `${pl.type}|${pl.tx}|${pl.ty}` : '';
+    if (key !== this.reachKey || (key && now - this.reachAt > 1000)) redraw = true;
+    if (!redraw) return;
+    this.reachKey = key;
+    this.reachAt = now;
+    this.reach = key ? reachPreview(this.world, pl!.type as BuildingTypeId, me, pl!.tx, pl!.ty, this.ground, want === 'site') : null;
+    const shown = this.reach ?? this.ground;
+    setOverlay(shown?.tiles ?? null);
+    this.onMarks(shown?.marks ?? []);
   }
 
   /** Name the deposits on the map: the one being built on, or all of them with the Raw tab or land overlay open. */
@@ -630,6 +648,14 @@ export class CityHud {
     const away = depositFor(type) ? dot('#468cff', 'deposit outside your land') : '';
     if (!this.siteSpots) return `<div class="info-problem">Nowhere in your territory${depositFor(type) ? ': claim a region with a deposit (Regional Office)' : ''}</div>${away ? `<div class="site-keys">${away}</div>` : ''}`;
     return `<div class="site-keys">${dot('#1ee650', 'best spots')}${dot('#ffaa1e', 'poor yield')}${away}</div>`;
+  }
+
+  /** What the building being placed would reach from here. */
+  private reachHtml(): string {
+    const r = this.reach;
+    if (!r) return '';
+    const keys = r.keys.map((k) => `<span class="site-key"><i style="background:${k.color}"></i>${k.text}</span>`).join('');
+    return `<div class="info-text">🎯 ${esc(r.note)}</div>${keys ? `<div class="site-keys">${keys}</div>` : ''}`;
   }
 
   update(): void {
@@ -953,7 +979,7 @@ export class CityHud {
       : type === 'road' || type === 'rail' || type === 'maglev' || type === 'pipe' || type === 'bulldoze' || type === 'house' ? 'Drag to draw. Right click or Esc to stop.' : 'Click to place (Shift: keep placing). Right click or Esc to cancel.';
     const btns = `${touch ? `<button class="cmd primary ${problem ? 'disabled' : ''}" data-action="confirm">✓ Build</button>` : ''}<button class="cmd" data-action="cancel">✕ ${touch ? 'Cancel' : 'Stop'}</button>`;
     return `<div class="card-head"><div class="card-title">${esc(name)}</div><div class="card-status">${esc(info)}</div></div>
-      <div class="info-text">${esc(text)}</div>${extra}${this.siteKeyHtml(type)}
+      <div class="info-text">${esc(text)}</div>${extra}${this.siteKeyHtml(type)}${this.reachHtml()}
       ${problem ? `<div class="info-problem">${esc(problem)}</div>` : ''}
       <div class="card-hint">${hint}</div><div class="info-actions">${btns}</div>`;
   }

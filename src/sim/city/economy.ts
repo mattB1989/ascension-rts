@@ -3,7 +3,7 @@
 //   households (consumption, needs, levels, growth) -> taxes and upkeep.
 // Construction advances every tick. See docs/DESIGN.md §3-6.
 
-import { AUTOMATION, CONSUMPTION, HOUSE_LEVELS, houseLevelAge, ROAD, TAX_PER_RESIDENT, type HouseNeed } from '../../data/city.ts';
+import { AUTOMATION, CONSUMPTION, HOUSE_LEVELS, houseLevelAge, POLLUTION_RADIUS, ROAD, TAX_PER_RESIDENT, type HouseNeed } from '../../data/city.ts';
 import { GOODS, perTier, START_YEAR, sumTiers, TIERS, YEAR_SECONDS, type GoodId, type Tier } from '../../data/goods.ts';
 import type { ServiceKind } from '../../data/types.ts';
 import { DT } from '../time.ts';
@@ -430,7 +430,7 @@ function pollution(world: World): void {
       const dx = s.x - h.x;
       const dy = s.y - h.y;
       const d = Math.sqrt(dx * dx + dy * dy);
-      if (d < 10) p += s.def.econ!.pollution! * (1 - d / 10);
+      if (d < POLLUTION_RADIUS) p += s.def.econ!.pollution! * (1 - d / POLLUTION_RADIUS);
     }
     h.city.pollution = Math.min(1, p);
   }

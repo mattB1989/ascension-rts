@@ -453,6 +453,8 @@ export const ROAD = {
   repair: 0.35,
   depotRadius: 30,
 } as const;
+/** How far the smoke of industry bothers houses, in tiles (less the farther away). */
+export const POLLUTION_RADIUS = 10;
 export const START_CREDITS = 30000;
 export const START_STOCK = { lumber: 180, concrete: 100, steel: 50, food: 60 } as const;
 

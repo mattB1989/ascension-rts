@@ -146,6 +146,11 @@ original **Twin Shores** skirmish.
   harbours, pumps) lights up where it fits, from amber (poor yield) to green (best), and marks matching deposits
   outside your land in blue. Pins name every deposit while the ⛏ Raw tab or the 🗺 Land overlay is open.
   Quarries go on the pale stone outcrops, not the grey mountains.
+- **What it will reach**: while you hold a building over the map you see its range from that spot.
+  Water towers, markets, schools and other services spread along the roads, so theirs is a heatmap that
+  follows them (strongest nearby): houses it would newly serve turn green, ones it would have no room for
+  amber, and the card counts them. Industry shows its smoke and the houses it would bother; supply
+  depots, coast guards, shields and gun towers show a circle.
 - **Finding the right building**: 🔍 above the build bar (**/**) finds any building by name, by what it
   makes or by what it does, hidden and locked ones included. A locked building shows the whole way to
   it ("Quarry → Cement Works → Oil Well"), and the Advisor and Next steps buttons build the first

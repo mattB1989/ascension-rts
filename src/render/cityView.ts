@@ -608,6 +608,7 @@ export class OverlayMarks {
     if (this.mesh) {
       this.group.remove(this.mesh);
       this.mesh.dispose();
+      (this.mesh.material as THREE.Material).dispose();
       this.mesh = null;
     }
     if (!marks.length) return;

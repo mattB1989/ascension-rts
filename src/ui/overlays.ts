@@ -2,6 +2,7 @@
 // RGBA texel per tile (alpha 0 = leave the ground alone).
 
 import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
+import { POLLUTION_RADIUS } from '../data/city.ts';
 import type { BuildingDef, ServiceKind } from '../data/types.ts';
 import { cityPlacementProblem, landYield } from '../sim/city/place.ts';
 import { searchRoads } from '../sim/city/roads.ts';
@@ -227,7 +228,7 @@ export function computeOverlay(world: World, kind: OverlayKind, viewer: number):
     for (const s of world.buildings) {
       const p = s.def.econ?.pollution ?? 0;
       if (!p || !s.complete) continue;
-      const R = 10;
+      const R = POLLUTION_RADIUS;
       for (let y = Math.floor(s.y - R); y <= s.y + R; y++) {
         for (let x = Math.floor(s.x - R); x <= s.x + R; x++) {
           if (x < 0 || y < 0 || x >= map.width || y >= map.height) continue;

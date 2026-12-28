@@ -163,7 +163,8 @@ original **Twin Shores** skirmish.
   step you can take now. Right click a deposit, shore, farmland or forest on your land (on a phone,
   tap it) for the buildings that belong there; ordinary land offers nothing.
 - **Information**: click anything to see what it needs and why it isn't working; ❗ pins mark buildings that have
-  stopped (red) or can't keep up, with goods piling up (amber), and the guide card lists them with the fix; 📦 goods made
+  stopped (red) or can't keep up, with goods piling up (amber), and the guide card lists them with the fix;
+  a strip shows your stocks with ▲ made faster than used or ▼ used faster than made, and warns when one runs out within 5 years; 📦 goods made
   and used, ₡ budget and tax rate; 👥 people / places in your houses and 👷 jobs filled / jobs in the top bar, with a warning when you add houses while many stand empty; pause and 1× / 2× / 4× / 8× speed (the top bar wraps in a narrow window, so every button stays in reach); saves (and an autosave
   every game year) stay in the browser.
 

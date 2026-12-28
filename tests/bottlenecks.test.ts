@@ -5,6 +5,7 @@ import type { BuildingTypeId } from '../src/data/buildings.ts';
 import { createCity } from '../src/sim/city/index.ts';
 import { addCityBuilding } from '../src/sim/city/place.ts';
 import { BottleneckWatch } from '../src/ui/bottlenecks.ts';
+import { flow } from '../src/ui/flows.ts';
 
 function town() {
   const world = createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations: 0 });
@@ -70,4 +71,35 @@ test('crops piling up: too few food plants, or ones that stand idle', () => {
   pc.used = { crops: 4 };
   pc.trade = { crops: { import: 0, export: 50 } };
   assert.deepEqual(wait(world, watch, 1), [], 'kept to sell');
+});
+
+test('goods used faster than made: how long they last, and a warning in time', () => {
+  const { world, put, pc } = town();
+  const market = put('market');
+  const plant = put('food_plant');
+  const watch = new BottleneckWatch();
+  pc.stockpile = { food: 156, crops: 176 };
+  pc.made = { food: 21, crops: 24 };
+  pc.used = { food: 33, crops: 24 };
+  // 156 at 12 a minute: 13 minutes, 6.5 years of 2 minutes.
+  assert.deepEqual([flow(world, 0, 'food').trend, flow(world, 0, 'food').lasts], ['down', 6.5]);
+  assert.equal(flow(world, 0, 'crops').trend, 'level');
+  const warned = () => wait(world, watch, 1).find((p) => p.building === market.id);
+  assert.equal(warned(), undefined, 'not yet');
+  pc.stockpile = { food: 60, crops: 176 };
+  assert.match(warned()!.text, /Food running out: 60 left, 21 made and 33 used a minute \(lasts about 3 years\)/);
+  assert.equal(warned()!.fix, 'Build another Food Plant, or import it (🚢).');
+  // A harbour makes food too, but the crops are there.
+  const harbour = addCityBuilding(world, 'fishing_harbour', 0, ...suggestSites(world, 0, 'food_plant')[0]!, true);
+  assert.equal(warned()!.fix, 'Build another Food Plant, or import it (🚢).');
+  world.removeBuilding(harbour);
+  pc.stockpile = { food: 60 };
+  assert.match(warned()!.fix, /another Food Plant, and a Farm to feed it/);
+  // A plant that stands idle: another would not help.
+  pc.made = { food: 6, crops: 24 };
+  pc.used = { food: 16, crops: 24 };
+  assert.match(warned()!.fix, /could make 18 a minute but makes 6/);
+  assert.ok(plant.complete);
+  pc.trade = { food: { import: 100, export: -1 } };
+  assert.equal(wait(world, watch, 40).find((p) => p.building === market.id), undefined, 'imports cover it');
 });

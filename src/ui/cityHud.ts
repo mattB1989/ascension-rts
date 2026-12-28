@@ -43,6 +43,7 @@ import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, s
 import { firstStreet, guide, type Guide, type GuideAct } from './guide.ts';
 import { capacity } from './population.ts';
 import { BottleneckWatch, type Bottleneck } from './bottlenecks.ts';
+import { flow, flows, RUNNING_OUT, yearsText, type Flow } from './flows.ts';
 import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -83,6 +84,8 @@ export class CityHud {
   private readonly selection: Selection;
   private readonly input: InputController;
   private readonly topRes: HTMLDivElement;
+  private readonly goodsBar = el('div', 'goodsbar');
+  private lastGoods = '';
   private readonly speedBtns: HTMLButtonElement[] = [];
   private readonly info: HTMLDivElement;
   private readonly palette: HTMLDivElement;
@@ -189,7 +192,11 @@ export class CityHud {
       this.btn('☰', 'Save, load, new game', () => this.togglePanel('menu')),
       this.btn('?', 'How to play', () => this.togglePanel('help')),
     );
-    top.append(this.topRes, speed, right);
+    // Your goods, with what is piling up and what is running down: opens the full table.
+    this.goodsBar.title = 'Goods in stock: ▲ made faster than used, ▼ used faster than made';
+    this.goodsBar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.goodsBar.addEventListener('click', () => this.togglePanel('goods'));
+    top.append(this.topRes, speed, this.goodsBar, right);
     // The bar wraps when it is wider than the window: what hangs below it follows.
     new ResizeObserver(() => root.style.setProperty('--bar', `${top.offsetHeight}px`)).observe(top);
 
@@ -712,9 +719,26 @@ export class CityHud {
       this.onProblems(this.problems);
     }
     this.renderTop();
+    this.renderGoods();
     this.renderInfo();
     this.renderPanel();
     this.renderPaletteState();
+  }
+
+  private arrow(f: Flow): string {
+    return f.trend === 'up' ? '<i class="up">▲</i>' : f.trend === 'down' ? '<i class="down">▼</i>' : '';
+  }
+
+  private renderGoods(): void {
+    const html = flows(this.world, this.game.humanPlayer).map((f) => {
+      const g = GOODS[f.good];
+      const how = f.trend === 'up' ? 'piling up' : f.lasts !== null ? `lasts ${yearsText(f.lasts)}` : 'steady';
+      const low = f.lasts !== null && f.lasts <= RUNNING_OUT;
+      return `<span class="gflow ${low ? 'low' : ''}" title="${esc(g.name)}: ${Math.floor(f.stock)} in stock, ${Math.round(f.made)} made and ${Math.round(f.used)} used a minute: ${how}">${g.icon} ${fmt(Math.floor(f.stock))}${this.arrow(f)}</span>`;
+    }).join('');
+    if (html === this.lastGoods) return;
+    this.lastGoods = html;
+    this.goodsBar.innerHTML = html;
   }
 
   private renderTop(): void {
@@ -1384,9 +1408,10 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
           const used = get(pc.used, g);
           const bal = made - used;
           const need = sites[g] ?? 0;
-          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="${bal < -0.5 ? 'neg' : bal > 0.5 ? 'pos' : ''}">${made || used ? sign(bal) : ''}</td><td class="${need > (stored[g] ?? 0) ? 'neg' : ''}">${need ? Math.ceil(need) : ''}</td></tr>`;
+          const f = flow(this.world, this.game.humanPlayer, g);
+          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="${bal < -0.5 ? 'neg' : bal > 0.5 ? 'pos' : ''}">${made || used ? `${sign(bal)} ${this.arrow(f)}` : ''}</td><td class="${f.lasts !== null && f.lasts <= RUNNING_OUT ? 'neg' : ''}">${f.lasts === null ? '' : yearsText(f.lasts).replace('about ', '')}</td><td class="${need > (stored[g] ?? 0) ? 'neg' : ''}">${need ? Math.ceil(need) : ''}</td></tr>`;
         }).join('');
-        return `${close}<h3>Goods</h3><table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th>Used/min</th><th></th><th title="What your building sites are still waiting for">Sites need</th></tr>${rows}</table>
+        return `${close}<h3>Goods</h3><table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th>Used/min</th><th>Gap</th><th title="How long your stock covers the gap">Lasts</th><th title="What your building sites are still waiting for">Sites need</th></tr>${rows}</table>
           <p class="muted">Made and used over the last game minute; used does not count building sites, recruits or exports. Trucks carry goods from producers to whoever needs them, or into the Town Hall and warehouses.</p>`;
       }
       case 'trade': {
@@ -1547,7 +1572,7 @@ const CITY_HELP = `
       and Space ages, with new people, goods, power and units.</li>
     <li><b>Win</b> by the economy, by federation, by the Space Elevator or by conquest (progress in 🔬).</li>
   </ol>
-  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up or has goods piling up. Click it for the cause and the fix. 📦 shows goods made and used, ₡ the budget, taxes and
+  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up, has goods piling up or is running out of them. The strip in the top bar shows your stocks: ▲ made faster than used, ▼ used faster than made. Click it for the cause and the fix. 📦 shows goods made and used, ₡ the budget, taxes and
   history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes, <b>Ctrl+Z</b> takes back your last building, road or demolition (up to 20; unfinished buildings are refunded in full), <b>/</b> finds a building by name. Right click a deposit, shore, farmland or forest to build what belongs there. Power and water reach buildings
   along the roads. Sound and music: ☰.</p>
 `;

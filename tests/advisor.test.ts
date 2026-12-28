@@ -97,3 +97,23 @@ test('no stone in the land: cement is not locked for ever behind a quarry', () =
   world.map.regions.forEach((r, i) => { if (world.city!.regionOwner[i + 1] === 0) r.stone = 0; });
   assert.equal(unlockProblem(world, 0, 'cement_works'), null);
 });
+
+test('water advice names something that can be built now, and is urgent only for houses that need it to stay', () => {
+  const world = town();
+  const lines = [...Array(30).keys()].map((k) => [world.buildings[0]!.tx + k, world.buildings[0]!.ty + 5] as [number, number]);
+  world.step([{ kind: 'road', player: 0, tiles: lines }]);
+  const homes = [...Array(5)].map(() => addCityBuilding(world, 'house', 0, ...suggestSites(world, 0, 'house')[0]!, true));
+  const water = () => advise(world, 0).find((a) => a.icon === '💧')!;
+  world.city!.players[0]!.population = [24, 0, 0, 0];
+  assert.ok(unlockProblem(world, 0, 'pumping_station'), 'still locked at 24 people');
+  assert.deepEqual(water().action, { kind: 'build', type: 'water_well' });
+  assert.equal(unlockProblem(world, 0, 'water_well'), null);
+  assert.ok(water().severity < 3, 'cottages live without it');
+  // The tower opens once the well is finished.
+  const well = addCityBuilding(world, 'water_well', 0, ...suggestSites(world, 0, 'water_well')[0]!, false);
+  assert.equal(water().action, undefined);
+  well.complete = true;
+  assert.deepEqual(water().action, { kind: 'build', type: 'water_tower' });
+  for (const h of homes) h.city!.level = 1;
+  assert.equal(water().severity, 3);
+});

@@ -1501,7 +1501,7 @@ const CITY_HELP = `
       Construction needs materials delivered by truck, then a crew from the Town Hall.</li>
     <li><b>Food</b>: a Farm (fertile river banks are best) and a Food Plant, or a Fishing Harbour; then a
       <b>Market</b> near the houses. Houses with food and water become bigger houses.</li>
-    <li><b>Water</b>: a Pumping Station on a river or lake, and Water Towers near houses, on the same roads.</li>
+    <li><b>Water</b>: a Water Well (from the start) or, from 30 people, a Pumping Station on a river or lake; and Water Towers near houses, on the same roads.</li>
     <li><b>Stone, steel, oil</b>: Quarry → Cement Works (concrete); Iron Mine → Steel Mill; Oil Well → Power Plant
       (power) or Refinery → fuel and plastics → Goods Factory. Technicians (from terraces) run the heavy industry.</li>
     <li><b>Grow</b>: a Regional Office in a neighbouring region claims it. A Trade Port trades overseas (🚢;

@@ -9,10 +9,11 @@ import { latestReport } from '../sim/city/intel.ts';
 import { ATTACK_OPINION, attackForce } from '../ai/cityBot.ts';
 import { atWar, unsupplied } from '../sim/city/military.ts';
 import { hasTreaty, opinionOf } from '../sim/city/treaties.ts';
+import { unlockProblem } from '../sim/city/unlocks.ts';
 import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
 import { get } from '../sim/city/state.ts';
 import type { World } from '../sim/world.ts';
-import { buildName, powerChoice } from './buildGuide.ts';
+import { buildName, landSuits, powerChoice } from './buildGuide.ts';
 import { settlers } from './population.ts';
 
 export type AdviceAction = { kind: 'build'; type: string } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number };
@@ -141,7 +142,20 @@ export function advise(world: World, me: number): Advice[] {
       if (food < 30) out.push({ severity: share('food') > 0.5 ? 3 : 2, icon: '🍞', text: `Food is running out (${Math.floor(food)} in stock)`, why: 'Farms grow crops on fertile land, a Food Plant turns them into food; a Fishing Harbour makes food on its own.', action: { kind: 'build', type: has('farm') && !has('food_plant') ? 'food_plant' : 'farm' }, label: has('farm') && !has('food_plant') ? 'Build Food Plant' : 'Build Farm' });
       else out.push({ severity: 2, icon: '🧺', text: `${lacking.food} houses can't reach a stocked market`, why: 'Markets serve houses within a few road tiles: build one among those houses.', action: { kind: 'build', type: 'market' }, label: 'Build Market' });
     }
-    if (share('water') > 0.25) out.push({ severity: share('water') > 0.5 ? 3 : 2, icon: '💧', text: `${lacking.water} houses have no water`, why: has('pumping_station') || has('water_well') ? 'Water Towers spread water to the houses near them; check that pumps share their roads.' : 'A Pumping Station on a river or lake (or a Well), then Water Towers near the houses.', action: { kind: 'build', type: has('pumping_station') || has('water_well') ? 'water_tower' : 'pumping_station' }, label: has('pumping_station') || has('water_well') ? 'Build Water Tower' : 'Build Pumping Station' });
+    if (share('water') > 0.25) {
+      // Cottages live without water: it is what they need to grow. Houses above that lose a level.
+      const losing = houses.filter((h) => !h.city!.needs.water && (HOUSE_LEVELS[h.city!.level]!.needs as readonly string[]).includes('water')).length;
+      const source = mine.filter((b) => b.type === 'pumping_station' || b.type === 'water_well');
+      const pump = landSuits(world, me, 'pumping_station') && !unlockProblem(world, me, 'pumping_station');
+      const fix: Pick<Advice, 'why' | 'action' | 'label'> = source.some((b) => b.complete)
+        ? { why: 'Water Towers spread water to the houses near them; check that pumps share their roads.', action: { kind: 'build', type: 'water_tower' }, label: 'Build Water Tower' }
+        : source.length
+          ? { why: `The ${source[0]!.def.name} is being built. Then place a Water Tower near the houses, on the same roads.` }
+          : pump
+            ? { why: 'A Pumping Station on a river or lake (or a Water Well anywhere), then Water Towers near the houses.', action: { kind: 'build', type: 'pumping_station' }, label: 'Build Pumping Station' }
+            : { why: 'A Water Well works anywhere and serves 200 people; then Water Towers near the houses.', action: { kind: 'build', type: 'water_well' }, label: 'Build Water Well' };
+      out.push({ severity: losing > houses.length / 2 ? 3 : losing ? 2 : 1, icon: '💧', text: losing ? `${losing} houses have no water and will shrink` : `${lacking.water} houses need water to grow`, ...fix });
+    }
     const service: Array<[string, string, string]> = [['police', 'police_station', 'Police Station'], ['health', 'clinic', 'Clinic'], ['school', 'school', 'School'], ['goods', 'goods_factory', 'Goods Factory']];
     for (const [need, type, label] of service) {
       if (share(need) > 0.3) out.push({ severity: 1, icon: '🏘', text: `${lacking[need]} houses need ${need === 'goods' ? 'goods' : `a ${label.toLowerCase()}`} to grow`, why: need === 'goods' ? 'Goods come from a Goods Factory (plastics from a Refinery) through markets.' : `A ${label} covers the houses within its reach along the roads.`, action: { kind: 'build', type }, label: `Build ${label}` });

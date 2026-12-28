@@ -162,6 +162,10 @@ fixing. Letting Expansionists expand with ₡2,800 instead of ₡4,000 (branch
 were eliminated more often (12 → 17); not kept. Judge future balance changes the same way
 (48 rotation games, `CACHE=dir`, ~2.5 h on 10 processes).
 
+**Rivals' pace**: on Normal a nation gives one order for its town (building, land, trade, taxes) every 30 s, on Easy
+every 45 s, on Hard every 2 s (`DIFFICULTY.build`); troops and diplomacy still react every 2–5 s. At 3 s they left a
+player following the guide far behind (year 8 GDP 5,451 against 2,119); at 30 s the player leads.
+
 **Rivals under gradual unlocks** (the player's rule; `GRADUAL=1` in the tournament). The AI builds
 what opens a locked building instead of waiting for it, no longer orders a locked regional office
 every turn (which froze two nations in the sample at 64 people), and land without a usable quarry

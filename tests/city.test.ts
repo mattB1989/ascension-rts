@@ -1143,6 +1143,30 @@ test('gradual unlocks hold for rival nations, who still get a powered town; city
   assert.ok(plant(), 'a power or hydro plant within twelve years');
 });
 
+test('rivals on Normal order for their town at a person\'s pace, but troops still react between orders', async () => {
+  const { DIFFICULTY } = await import('../src/ai/cityBot.ts');
+  const { setWar } = await import('../src/sim/city/military.ts');
+  const world = createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations: 1 });
+  const bot = world.city!.bots[0]!;
+  const at: number[] = [];
+  let builtAt = bot.buildAt;
+  for (let i = 0; i < 15 * 240; i++) {
+    world.step();
+    if (bot.buildAt !== builtAt) at.push(world.time);
+    builtAt = bot.buildAt;
+  }
+  assert.ok(at.length >= 4, `${at.length} orders in two years`);
+  for (let k = 1; k < at.length; k++) assert.ok(at[k]! - at[k - 1]! >= DIFFICULTY.normal.build - 0.1, `orders at ${at.join()}`);
+  // Just after an order: war, and an army far from the enemy sets off without waiting for the next one.
+  const home = world.buildings.find((b) => b.owner === 1 && b.type === 'town_hall')!;
+  const army = Array.from({ length: 6 }, (_, i) => world.spawnUnit('rifleman', 1, home.x + i * 0.5, home.y + 6));
+  bot.buildAt = world.time + 30;
+  setWar(world, 0, 1, true);
+  for (let i = 0; i < 15 * 8; i++) world.step();
+  assert.ok(bot.attackTarget > 0, 'has a target');
+  assert.ok(army.some((u) => Math.hypot(u.goalX - home.x, u.goalY - home.y) > 20), 'marching');
+});
+
 test('war pays: spoils when a seat falls, reparations from the weaker side at peace, domination counts conquests', async () => {
   const { captureRegion, reparations, setWar } = await import('../src/sim/city/military.ts');
   const { thresholds, victoryProgress } = await import('../src/sim/city/victory.ts');

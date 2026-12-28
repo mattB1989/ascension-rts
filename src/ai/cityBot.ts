@@ -66,16 +66,21 @@ export interface BotState {
   seatRings?: Array<[number, number]>;
   /** Seconds until the next decision. */
   wait: number;
+  /** Nations: game time of the next order for the town (see DIFFICULTY.build). */
+  buildAt?: number;
   log: string[];
 }
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
-/** How each difficulty plays: decision pace, expansion, when it may go to war. */
-export const DIFFICULTY: Record<Difficulty, { think: number; expandPop: number; warYear: number; warRatio: number; army: number }> = {
-  easy: { think: 5, expandPop: 260, warYear: Infinity, warRatio: Infinity, army: 0.35 },
-  normal: { think: 3, expandPop: 180, warYear: 14, warRatio: 1.6, army: 0.5 },
-  hard: { think: 2, expandPop: 140, warYear: 9, warRatio: 1.2, army: 0.7 },
+/**
+ * How each difficulty plays: seconds between looks at the world (troops, diplomacy), seconds between orders for the
+ * town (building, land, trade, taxes: about a person's pace, except on Hard), expansion, when it may go to war.
+ */
+export const DIFFICULTY: Record<Difficulty, { think: number; build: number; expandPop: number; warYear: number; warRatio: number; army: number }> = {
+  easy: { think: 5, build: 45, expandPop: 260, warYear: Infinity, warRatio: Infinity, army: 0.35 },
+  normal: { think: 3, build: 30, expandPop: 180, warYear: 14, warRatio: 1.6, army: 0.5 },
+  hard: { think: 2, build: 2, expandPop: 140, warYear: 9, warRatio: 1.2, army: 0.7 },
 };
 
 /** Nations' characters: they change how early they expand, how keen they are on war, how big an army they keep and how readily they sign treaties. */
@@ -504,11 +509,18 @@ export function botStep(world: World, bot: BotState): Command[] {
     if (sp.length) return sp;
     const po = policyStep(world, bot);
     if (po.length) return po;
-    const m = militaryStep(world, bot);
+    const build = world.time >= (bot.buildAt ?? 0);
+    const m = militaryStep(world, bot, build);
     // Claiming land, or going to war, is a decision of its own; orders to troops, recruits and offers of peace
     // go with the town's business (a war must not stop the economy: an army marching every turn would).
-    if (m.some((c) => c.kind === 'place' || c.kind === 'road' || c.kind === 'declareWar')) return m;
-    return [...m, ...townStep(world, bot)];
+    if (m.some((c) => c.kind === 'place' || c.kind === 'road')) {
+      bot.buildAt = world.time + DIFFICULTY[bot.difficulty].build;
+      return m;
+    }
+    if (!build || m.some((c) => c.kind === 'declareWar')) return m;
+    const town = townStep(world, bot);
+    if (town.length) bot.buildAt = world.time + DIFFICULTY[bot.difficulty].build;
+    return [...m, ...town];
   }
   return townStep(world, bot);
 }
@@ -1087,7 +1099,8 @@ function expandPop(world: World, bot: BotState): number {
 }
 
 /** Expansion, recruiting, defence, and (on Normal and Hard) wars of conquest. */
-function militaryStep(world: World, bot: BotState): Command[] {
+/** `build`: whether it may give an order for the town now (claiming land is one). */
+function militaryStep(world: World, bot: BotState, build: boolean): Command[] {
   const p = bot.player;
   const pc = world.city!.players[p]!;
   const d = DIFFICULTY[bot.difficulty];
@@ -1096,7 +1109,7 @@ function militaryStep(world: World, bot: BotState): Command[] {
 
   // Grow: claim land while there is money and people.
   const tr = traits(bot);
-  if (pop >= expandPop(world, bot) && pc.credits > 4000 && world.time >= (bot.expandAt ?? 0)) {
+  if (build && pop >= expandPop(world, bot) && pc.credits > 4000 && world.time >= (bot.expandAt ?? 0)) {
     const e = expand(world, bot);
     if (e.length) {
       bot.expandFails = 0;

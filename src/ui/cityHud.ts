@@ -67,7 +67,7 @@ const TOOL_INFO: Record<string, { name: string; text: string }> = {
   maglev: { name: 'Maglev', text: `Lay over existing track, or new (₡${RAIL.maglevCost} a tile): trains run ${RAIL.maglevSpeed}× as fast on it.` },
   pipe: { name: 'Pipeline', text: `Drag to lay a pipeline (₡${PIPE.cost} a tile). Oil wells, refineries, power plants and launch sites touching it share oil and fuel, no trucks needed.` },
   rail: { name: 'Railway', text: `Drag to lay track (₡${RAIL.cost} a tile). It crosses roads, and water on road bridges. Rail Stations on the line send trains.` },
-  bulldoze: { name: 'Bulldozer', text: 'Drag over roads and railways to remove them, or click a building to demolish it. No refunds.' },
+  bulldoze: { name: 'Bulldozer', text: 'Drag over roads and railways to remove them, or click a building to demolish it. No refunds; Ctrl+Z puts it back.' },
 };
 
 type PanelKind = 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help' | 'welcome';
@@ -1514,6 +1514,6 @@ const CITY_HELP = `
     <li><b>Win</b> by the economy, by federation, by the Space Elevator or by conquest (progress in 🔬).</li>
   </ol>
   <p class="muted">Click a building to see what it needs. 📦 shows goods made and used, ₡ the budget, taxes and
-  history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes, <b>/</b> finds a building by name. Right click a deposit, shore, farmland or forest to build what belongs there. Power and water reach buildings
+  history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes, <b>Ctrl+Z</b> takes back your last building, road or demolition (up to 20; unfinished buildings are refunded in full), <b>/</b> finds a building by name. Right click a deposit, shore, farmland or forest to build what belongs there. Power and water reach buildings
   along the roads. Sound and music: ☰.</p>
 `;

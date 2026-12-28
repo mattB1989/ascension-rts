@@ -191,7 +191,7 @@ Next: more polish (graphics, post-game report), barges and pipelines. See [docs/
 | Build | Select engineers, pick a building in the command card, click to place (Shift for several) | Pick a building, tap to position, then ✓ |
 | Camera | WASD/arrows/screen edge, right drag, wheel zoom, Q/E or middle drag rotate | One finger pans, two fingers pan/pinch/twist |
 | Combat | F attack-move, G eject garrison | ➤ Attack button, then tap |
-| Economy game | R road, B bulldozer, drag to draw; click a building in the palette then the map (Shift: keep placing); Space pause, 1–5 speed (up to 16×) | Pick a tool, tap start and end (or the spot), then ✓ |
+| Economy game | R road, B bulldozer, Ctrl+Z undo the last building, road or demolition (up to 20), drag to draw; click a building in the palette then the map (Shift: keep placing); Space pause, 1–5 speed (up to 16×) | Pick a tool, tap start and end (or the spot), then ✓ |
 | Other | `.` next idle engineer, Ctrl+1..9 / 1..9 groups, Ctrl+A army, X stop, Space centre, H home | Idle button in the top bar, buttons at the bottom right |
 
 ## Develop

@@ -387,6 +387,14 @@ export class InputController {
   // Keyboard
 
   private onKeyDown(e: KeyboardEvent): void {
+    // By letter, not key position: Z is elsewhere on AZERTY and QWERTZ keyboards.
+    if (this.city && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (this.game.replaying) return;
+      if (this.game.undo() === 'dropped') this.toast('↩ Undone');
+      else if (this.game.paused) this.toast('↩ Will be undone when the game resumes');
+      return;
+    }
     this.keys.add(e.code);
     const digit = /^Digit([0-9])$/.exec(e.code);
     if (digit && this.city && !e.ctrlKey && !e.metaKey) {

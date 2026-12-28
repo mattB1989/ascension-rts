@@ -402,6 +402,7 @@ export class World {
       case 'place':
       case 'placeMany':
       case 'demolish':
+      case 'undo':
       case 'taxRate':
       case 'tradeRule':
       case 'deal':

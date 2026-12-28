@@ -14,6 +14,7 @@ import type { Embargo, Treaty } from './treaties.ts';
 import type { IntelReport } from './intel.ts';
 import type { Weather } from './energy.ts';
 import type { Train } from './rail.ts';
+import type { UndoEntry } from './undo.ts';
 
 export type Stock = Partial<Record<GoodId, number>>;
 
@@ -171,6 +172,8 @@ export interface PlayerCity {
   /** National policies by area (policies.ts), and when each was last changed. */
   policies?: Partial<Record<string, string>>;
   policyAt?: Partial<Record<string, number>>;
+  /** Your latest building orders, newest last (undo.ts). */
+  undo?: UndoEntry[];
   /** Energy mix (energy.ts): fossil MW, share from wind and sun, storage, smog deaths last year, shock after an accident. */
   fossilMW?: number;
   variableShare?: number;

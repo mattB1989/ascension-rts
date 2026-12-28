@@ -4,6 +4,9 @@
 import type { Command, TimedCommand } from './sim/commands.ts';
 import { DT, type GameEvent, type World } from './sim/world.ts';
 
+/** Orders Ctrl+Z takes back (sim/city/undo.ts). */
+const UNDOABLE = new Set<Command['kind']>(['road', 'rail', 'pipe', 'unroad', 'place', 'placeMany', 'demolish']);
+
 export class Game {
   readonly world: World;
   readonly humanPlayer: number;
@@ -24,6 +27,21 @@ export class Game {
 
   issue(cmd: Command): void {
     if (!this.replay) this.pending.push(cmd);
+  }
+
+  /**
+   * Take back the latest building order. One still waiting for the next tick (the game is paused)
+   * is simply dropped; otherwise the simulation undoes it.
+   */
+  undo(): 'dropped' | 'ordered' {
+    let last = this.pending.length - 1;
+    while (last >= 0 && !UNDOABLE.has(this.pending[last]!.kind)) last--;
+    if (last >= 0) {
+      this.pending.splice(last, 1);
+      return 'dropped';
+    }
+    this.issue({ kind: 'undo', player: this.humanPlayer });
+    return 'ordered';
   }
 
   /** Play back a recorded game: `world` must be freshly created from the same setup. */

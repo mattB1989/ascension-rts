@@ -342,6 +342,7 @@ export class Sound {
         break;
       case 'unroad':
       case 'demolish':
+      case 'undo':
         this.play('demolish');
         break;
       case 'advanceAge':

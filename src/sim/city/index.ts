@@ -22,6 +22,7 @@ import { newBot, type Difficulty } from '../../ai/cityBot.ts';
 import { applyScenario, scenarioById } from './scenarios.ts';
 import { commissionReport, sabotage } from './intel.ts';
 import { unlockProblem } from './unlocks.ts';
+import { recordUndo, undoLast } from './undo.ts';
 import { setPolicy, type PolicyArea } from './policies.ts';
 
 export type CityCommand =
@@ -38,6 +39,8 @@ export type CityCommand =
   /** Place a row of buildings (houses along a street). */
   | { kind: 'placeMany'; player: number; building: BuildingTypeId; spots: Array<[number, number]> }
   | { kind: 'demolish'; player: number; building: number }
+  /** Take back your latest building or bulldozer order (undo.ts). */
+  | { kind: 'undo'; player: number }
   | { kind: 'taxRate'; player: number; rate: number }
   /** Trade port rule for one good: import up to `import` (0 off), export above `export` (-1 off). */
   | { kind: 'tradeRule'; player: number; good: GoodId; import: number; export: number }
@@ -65,6 +68,10 @@ export type CityCommand =
   | { kind: 'advanceAge'; player: number };
 
 export function applyCityCommand(world: World, c: CityCommand): void {
+  if (world.city) recordUndo(world, c, () => applyOrder(world, c));
+}
+
+function applyOrder(world: World, c: CityCommand): void {
   if (!world.city) return;
   const say = (text: string | null) => {
     if (text) world.emit({ kind: 'notify', player: c.player, text });
@@ -119,6 +126,9 @@ export function applyCityCommand(world: World, c: CityCommand): void {
       if (b && b.owner === c.player && b.city && b.type !== 'town_hall') demolish(world, b);
       break;
     }
+    case 'undo':
+      say(undoLast(world, c.player));
+      break;
     case 'tradeRule': {
       const pc = world.city.players[c.player];
       if (!pc || !(c.good in GOODS)) break;

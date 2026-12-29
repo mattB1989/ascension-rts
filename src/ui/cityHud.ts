@@ -13,7 +13,7 @@ import { PIPE } from '../sim/city/pipes.ts';
 import { canTrade, EMBARGO, hasEmbargo, honouredEmbargo, opinionOf, peaceProblem, researchBonus, TREATIES, treatyProblem, type TreatyKind } from '../sim/city/treaties.ts';
 import { VICTORY_NAMES, victoryProgress, type VictoryKind } from '../sim/city/victory.ts';
 import { scenarioById } from '../sim/city/scenarios.ts';
-import { advise, type Advice } from './advisor.ts';
+import { advise, type Advice, type AdviceAction } from './advisor.ts';
 import { buildName, firstStep, landChoices, searchBuildings, type LandChoice } from './buildGuide.ts';
 import { LandMenu } from './landMenu.ts';
 import { unlockProblem } from '../sim/city/unlocks.ts';
@@ -45,6 +45,9 @@ import { capacity } from './population.ts';
 import { MoodAverage, moodCauses, type Mood } from './mood.ts';
 import { depotWork, recentRoadWear } from './roadWear.ts';
 import { CARD, economyGraph } from './economyGraph.ts';
+import { goodPage, jobsAnswer, moneyAnswer, peopleAnswer, powerAnswer, powerSources, runningBalance, storageAnswer, storesOf, understaffed, type Answer, type GoodUse } from './answers.ts';
+import { CHART, curveSvg, LINE, readCurve, recent, smooth, yearsOf, type CurveChart } from './curves.ts';
+import { TREND_EVERY, type TrendPoint } from '../sim/city/trends.ts';
 import { BottleneckWatch, type Bottleneck } from './bottlenecks.ts';
 import { flow, flows, RUNNING_OUT, TONE_MARK, yearsText, type Flow } from './flows.ts';
 import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
@@ -76,10 +79,16 @@ const TOOL_INFO: Record<string, { name: string; text: string }> = {
   bulldoze: { name: 'Bulldozer', text: 'Drag over roads and railways to remove them, or click a building to demolish it. No refunds; Ctrl+Z puts it back.' },
 };
 
-type PanelKind = 'economy' | 'mood' | 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help' | 'welcome';
+type PanelKind = 'economy' | 'good' | 'people' | 'jobs' | 'power' | 'history' | 'mood' | 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help' | 'welcome';
 
 const fmt = (n: number) => (Math.abs(n) >= 10000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`);
 const sign = (n: number) => (n >= 0 ? `+${fmt(n)}` : `−${fmt(-n)}`);
+
+/** What a button that opens a page says. */
+function pageName(page: string): string {
+  const good = GOODS[page.split(':')[1] as GoodId];
+  return good ? `${good.icon} ${good.name}` : { budget: '₡ Budget', policy: '📜 Policies', jobs: '👷 Jobs', power: '⚡ Power' }[page] ?? '📊 Economy';
+}
 
 export class CityHud {
   private readonly world: World;
@@ -123,6 +132,13 @@ export class CityHud {
   private pinsKey = '';
   private readonly overlayBar: HTMLDivElement;
   private panelKind: PanelKind | null = null;
+  /** The good its page is about, and the one the goods overlay follows. */
+  private good: GoodId = 'food';
+  /** Game years the curves show. */
+  private span = 2;
+  private readonly charts = new Map<string, CurveChart>();
+  /** What the pointer reads off a curve. */
+  private readonly readout = el('div', 'curve-tip hidden');
   /** City-state whose deals are open in the diplomacy panel (0: none). */
   private dealsWith = 0;
   private lastTop = '';
@@ -182,12 +198,14 @@ export class CityHud {
       const kind = (e.target as HTMLElement).closest<HTMLElement>('[data-panel]')?.dataset.panel;
       if (!kind) return;
       e.stopPropagation();
-      this.togglePanel(kind as PanelKind);
+      this.togglePanel(kind);
     };
-    this.topRes.addEventListener('pointerdown', openFrom);
-    this.topRes.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') openFrom(e);
-    });
+    for (const part of [this.topRes, this.goodsBar]) {
+      part.addEventListener('pointerdown', openFrom);
+      part.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') openFrom(e);
+      });
+    }
     const speed = el('div', 'speedbar');
     const pause = this.btn('❚❚', 'Pause (Space)', () => this.setSpeed(0), 'btn speed');
     this.speedBtns.push(pause);
@@ -211,10 +229,7 @@ export class CityHud {
       this.btn('☰', 'Save, load, new game', () => this.togglePanel('menu')),
       this.btn('?', 'How to play', () => this.togglePanel('help')),
     );
-    // Your goods, with what is piling up and what is running down: opens the full table.
-    this.goodsBar.title = 'Goods in stock: ▼ red: used faster than made. ● green: in balance. ▲ blue: made faster than used';
-    this.goodsBar.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.goodsBar.addEventListener('click', () => this.togglePanel('goods'));
+    // Your goods, with what is piling up and what is running down: each opens its own page.
     top.append(this.topRes, speed, this.goodsBar, right);
     // The bar wraps when it is wider than the window: what hangs below it follows.
     new ResizeObserver(() => root.style.setProperty('--bar', `${top.offsetHeight}px`)).observe(top);
@@ -239,7 +254,7 @@ export class CityHud {
     this.panel = el('div', 'city-panel hidden');
     this.overlayBar = el('div', 'overlay-bar hidden');
 
-    root.append(top, this.overlayBar, this.toastsEl, bottom, this.panel);
+    root.append(top, this.overlayBar, this.toastsEl, bottom, this.panel, this.readout);
     this.renderOverlayBar();
 
     // Clicks inside re-rendered areas use data-action attributes.
@@ -256,6 +271,9 @@ export class CityHud {
     // Not redrawn under a finger or button held down, or the click would be lost.
     this.panel.addEventListener('pointerdown', () => (this.panelHeld = true));
     for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => (this.panelHeld = false), true);
+    // Pointing at a curve reads its values there.
+    this.panel.addEventListener('pointermove', (e) => this.readCurveAt(e));
+    for (const gone of ['pointerleave', 'scroll']) this.panel.addEventListener(gone, () => this.readout.classList.add('hidden'));
     this.panel.addEventListener('input', (e) => {
       const r = e.target as HTMLInputElement;
       if (r.dataset.volume && this.sound) {
@@ -343,8 +361,22 @@ export class CityHud {
     return false;
   }
 
-  private togglePanel(kind: PanelKind): void {
-    this.panelKind = this.panelKind === kind ? null : kind;
+  /** Open a page, or close it if it is open. `good:food` is the page about food. */
+  private togglePanel(page: string): void {
+    const [name, good] = page.split(':') as [PanelKind, GoodId | undefined];
+    const same = this.panelKind === name && (!good || good === this.good);
+    if (good && good !== this.good) {
+      this.good = good;
+      // The goods map follows the page.
+      if (this.overlay === 'goods') {
+        this.overlayAt = 0;
+        this.overlayEvery = 0;
+        this.renderOverlayBar();
+      }
+    }
+    this.panelKind = same ? null : name;
+    this.readout.classList.add('hidden');
+    this.panel.scrollTop = 0;
     this.panel.classList.toggle('hidden', this.panelKind === null);
     this.panel.classList.toggle('wide', this.panelKind === 'economy');
     this.panel.scrollLeft = 0;
@@ -368,6 +400,7 @@ export class CityHud {
         const [kind, x, y] = arg.split(',');
         this.overlay = kind as OverlayKind;
         this.overlayAt = 0;
+        this.lastPanel = '';
         this.overlayBar.classList.remove('hidden');
         this.renderOverlayBar();
         if (x) this.input.lookAt(Number(x), Number(y));
@@ -534,6 +567,7 @@ export class CityHud {
       case 'close':
         this.panelKind = null;
         this.panel.classList.add('hidden');
+        this.readout.classList.add('hidden');
         break;
       case 'save':
         this.onSave();
@@ -554,8 +588,21 @@ export class CityHud {
         this.lastPanel = '';
         break;
       case 'panel':
-        this.togglePanel(arg as PanelKind);
+        this.togglePanel(arg);
         break;
+      case 'span':
+        this.span = Number(arg);
+        this.lastPanel = '';
+        break;
+      case 'rule': {
+        // An answer carried out: buy up to so much, sell above so much, or stop selling.
+        const [g, imp, exp] = arg.split(':') as [GoodId, string, string];
+        const low = GOODS[g].name.toLowerCase();
+        this.game.issue({ kind: 'tradeRule', player: this.game.humanPlayer, good: g, import: Number(imp), export: Number(exp) });
+        this.toast(Number(imp) > 0 && Number(exp) < 0 ? `Importing ${low} up to ${imp}` : Number(exp) >= 0 ? `Selling ${low} above ${exp}` : `${low.charAt(0).toUpperCase()}${low.slice(1)}: no more trade`);
+        this.lastPanel = '';
+        break;
+      }
       case 'policy': {
         const [area, option] = arg.split(':');
         this.game.issue({ kind: 'setPolicy', player: this.game.humanPlayer, area: area as PolicyArea, option: option! });
@@ -676,7 +723,7 @@ export class CityHud {
   private renderOverlayBar(): void {
     const active = this.overlay;
     const info = OVERLAYS.find((o) => o.id === (active ?? this.shownOverlay));
-    this.overlayBar.innerHTML = `<div class="ov-btns">${OVERLAYS.map((o) => `<button class="ov ${o.id === active ? 'on' : ''}" data-action="overlay" data-arg="${o.id}" title="${o.name}">${o.icon}<span>${o.name}</span></button>`).join('')}</div>${info ? `<div class="ov-legend">${info.legend}</div>` : ''}`;
+    this.overlayBar.innerHTML = `<div class="ov-btns">${OVERLAYS.map((o) => `<button class="ov ${o.id === active ? 'on' : ''}" data-action="overlay" data-arg="${o.id}" title="${o.name}">${o.icon}<span>${o.name}</span></button>`).join('')}</div>${info ? `<div class="ov-legend">${info.id === 'goods' ? `<b>${GOODS[this.good].icon} ${GOODS[this.good].name}.</b> ` : ''}${info.legend}</div>` : ''}`;
   }
 
   /**
@@ -710,7 +757,7 @@ export class CityHud {
         this.siteState = state;
         const site = want === 'site' ? siteOverlay(this.world, siteType as BuildingTypeId, me) : null;
         if (site) this.siteSpots = site.spots;
-        this.ground = site ?? computeOverlay(this.world, want, me);
+        this.ground = site ?? computeOverlay(this.world, want, me, this.good);
         this.overlayEvery = Math.max(1000, (performance.now() - now) * 25);
         redraw = true;
       }
@@ -786,7 +833,7 @@ export class CityHud {
       const g = GOODS[f.good];
       const how = f.trend === 'up' ? 'piling up' : f.lasts !== null ? `lasts ${yearsText(f.lasts)}` : 'steady';
       const low = f.lasts !== null && f.lasts <= RUNNING_OUT;
-      return `<span class="gflow ${low ? 'low' : ''}" title="${esc(g.name)}: ${Math.floor(f.stock)} in stock, ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute: ${how}">${g.icon} ${fmt(Math.floor(f.stock))}${this.arrow(f)}</span>`;
+      return `<span class="gflow ${low ? 'low' : ''}" role="button" tabindex="0" data-panel="good:${f.good}" title="${esc(g.name)}: ${Math.floor(f.stock)} in stock, ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute: ${how}. Click for the curves and what to do">${g.icon} ${fmt(Math.floor(f.stock))}${this.arrow(f)}</span>`;
     }).join('');
     if (html === this.lastGoods) return;
     this.lastGoods = html;
@@ -797,10 +844,8 @@ export class CityHud {
     const pc = this.world.city!.players[this.game.humanPlayer]!;
     const y = pc.lastYear;
     const cur = pc.year;
-    // Net per year: last full year, or this year so far scaled up.
-    const frac = (this.world.time % 120) / 120;
     const src = y.taxes + y.upkeep > 0 ? y : null;
-    const net = src ? src.taxes + src.trade - src.imports - src.upkeep - src.roads - src.military : frac > 0.05 ? (cur.taxes + cur.trade - cur.imports - cur.upkeep - cur.roads - cur.military) / frac : 0;
+    const { net } = runningBalance(this.world, this.game.humanPlayer);
     const pop = sumTiers(pc.population);
     const happy = Math.round(this.mood?.happiness ?? pc.happiness * 100);
     const date = `${MONTHS[gameMonth(this.world)]} ${gameYear(this.world)}`;
@@ -820,14 +865,15 @@ export class CityHud {
     const s = [wars.join(','), Math.round(pc.weariness * 100), pc.age, next?.ready, Math.floor(pc.credits), Math.round(net), pop, pc.population.join(','), happy, Math.round(pc.powerSupply), Math.round(pc.powerDemand), powerShort, onStore, work, room, cap.jobs, cap.jobsSoon, Math.round(spent), date, this.game.paused, this.game.timeScale].join('|');
     if (s === this.lastTop) return;
     this.lastTop = s;
+    const open = (page: PanelKind) => `role="button" tabindex="0" data-panel="${page}"`;
     this.topRes.innerHTML = `
-      <span class="res" title="Credits. Running balance: ${sign(net)} a year before construction. Construction ${src ? 'last year' : 'so far this year'}: ₡${fmt(spent)} (₡ Budget has both)"><b class="c-credit">₡</b> ${fmt(pc.credits)} <small class="${net >= 0 ? 'pos' : 'neg'}">${sign(net)}/yr running</small></span>
-      <span class="res" title="Population: ${TIERS.map((t) => `${t.name} ${pc.population[t.id]}`).join(', ')}. ${esc(room)}"><b>👥</b> ${fmt(pop)}/${fmt(cap.places)} <small>${TIERS.filter((t) => t.id <= 1 || pc.population[t.id] > 0 || pc.age >= t.id - 1).map((t) => `${pc.population[t.id]}${t.short}`).join(' · ')}</small></span>
-      <span class="res ${noJobs ? 'neg' : ''}" title="Jobs filled / jobs you have${soon(cap.jobsSoon, 'jobs')}. ${esc(work)}"><b>👷</b> ${fmt(employed)}/${fmt(cap.jobs)}<small> jobs</small></span>
-      <span class="res ${happy < 40 ? 'neg' : ''}" title="Happiness over the last minute: click to see what weighs on it" role="button" tabindex="0" data-panel="mood"><b>${happy >= 60 ? '😊' : happy >= 40 ? '😐' : '😟'}</b> ${happy}%</span>
-      <span class="res ${powerShort ? 'neg' : ''}" title="Power made / needed (MW)${powerShort ? `. ${Math.round(pc.powerDark ?? 0)} MW of buildings are without power` : onStore ? '. Storage covers the difference for now' : ''}"><b class="c-energy">${onStore ? '🔋' : '⚡'}</b> ${Math.round(pc.powerSupply)}<small>/${Math.round(pc.powerDemand)} MW</small></span>
-      <span class="res res-age ${next?.ready ? 'pos' : ''}" title="${esc(AGE_NAMES[pc.age]!)}${next ? `: ${next.ready ? 'the next age is ready (🔬)' : 'see 🔬 for the next age'}` : ''}">🔬 ${esc(AGE_NAMES[pc.age]!.replace(' Age', ''))}${next?.ready ? ' ⬆' : ''}</span>
-      <span class="res res-date" title="Date">📅 ${date}</span>${wars.length || pc.weariness > 0.01 ? `<span class="res neg" title="${wars.length ? `At war with ${esc(wars.join(', '))}. ` : ''}War weariness: people are ${Math.round(pc.weariness * 100)}% less happy (it fades in peace)">⚔ ${wars.length ? 'War' : 'Weary'}${pc.weariness > 0.01 ? ` <small>−${Math.round(pc.weariness * 100)}%</small>` : ''}</span>` : ''}`;
+      <span class="res" ${open('budget')} title="Credits. Running balance: ${sign(net)} a year before construction. Construction ${src ? 'last year' : 'so far this year'}: ₡${fmt(spent)} Click for the curves and the budget"><b class="c-credit">₡</b> ${fmt(pc.credits)} <small class="${net >= 0 ? 'pos' : 'neg'}">${sign(net)}/yr running</small></span>
+      <span class="res" ${open('people')} title="Population: ${TIERS.map((t) => `${t.name} ${pc.population[t.id]}`).join(', ')}. ${esc(room)}"><b>👥</b> ${fmt(pop)}/${fmt(cap.places)} <small>${TIERS.filter((t) => t.id <= 1 || pc.population[t.id] > 0 || pc.age >= t.id - 1).map((t) => `${pc.population[t.id]}${t.short}`).join(' · ')}</small></span>
+      <span class="res ${noJobs ? 'neg' : ''}" ${open('jobs')} title="Jobs filled / jobs you have${soon(cap.jobsSoon, 'jobs')}. ${esc(work)}"><b>👷</b> ${fmt(employed)}/${fmt(cap.jobs)}<small> jobs</small></span>
+      <span class="res ${happy < 40 ? 'neg' : ''}" title="Happiness over the last minute: click to see what weighs on it" ${open('mood')}><b>${happy >= 60 ? '😊' : happy >= 40 ? '😐' : '😟'}</b> ${happy}%</span>
+      <span class="res ${powerShort ? 'neg' : ''}" ${open('power')} title="Power made / needed (MW)${powerShort ? `. ${Math.round(pc.powerDark ?? 0)} MW of buildings are without power` : onStore ? '. Storage covers the difference for now' : ''}"><b class="c-energy">${onStore ? '🔋' : '⚡'}</b> ${Math.round(pc.powerSupply)}<small>/${Math.round(pc.powerDemand)} MW</small></span>
+      <span class="res res-age ${next?.ready ? 'pos' : ''}" ${open('ages')} title="${esc(AGE_NAMES[pc.age]!)}${next ? `: ${next.ready ? 'the next age is ready (🔬)' : 'see 🔬 for the next age'}` : ''}">🔬 ${esc(AGE_NAMES[pc.age]!.replace(' Age', ''))}${next?.ready ? ' ⬆' : ''}</span>
+      <span class="res res-date" ${open('history')} title="Click for your history next to your rivals'">📅 ${date}</span>${wars.length || pc.weariness > 0.01 ? `<span class="res neg" ${open('diplomacy')} title="${wars.length ? `At war with ${esc(wars.join(', '))}. ` : ''}War weariness: people are ${Math.round(pc.weariness * 100)}% less happy (it fades in peace)">⚔ ${wars.length ? 'War' : 'Weary'}${pc.weariness > 0.01 ? ` <small>−${Math.round(pc.weariness * 100)}%</small>` : ''}</span>` : ''}`;
     this.speedBtns.forEach((b, i) => b.classList.toggle('active', i === 0 ? this.game.paused : !this.game.paused && this.game.timeScale === SPEEDS[i - 1]));
   }
 
@@ -1025,7 +1071,7 @@ export class CityHud {
         [px, py] = [x, y];
       }
       const w = l.rate > 0 ? Math.min(10, 1.5 + l.rate / 6) : 1.5;
-      return `<g class="eco-link ${l.state} ${l.rate > 0 ? '' : 'thin'}"><title>${esc(l.text)}</title><path d="${d}" stroke-width="${w.toFixed(1)}"/><path class="hit" d="${d}"/></g>`;
+      return `<g class="eco-link ${l.state} ${l.rate > 0 ? '' : 'thin'}"${l.good ? ` data-action="panel" data-arg="good:${l.good}"` : ''}><title>${esc(l.text)}</title><path d="${d}" stroke-width="${w.toFixed(1)}"/><path class="hit" d="${d}"/></g>`;
     }).join('');
     const cards = g.nodes.map((n) => {
       const act = n.build ? `data-action="build" data-arg="${n.build}"` : n.at ? `data-action="goto" data-arg="${n.at.x},${n.at.y}"` : '';
@@ -1033,7 +1079,7 @@ export class CityHud {
       return `<${act ? 'button' : 'div'} class="eco-card ${n.health}" ${act} title="${esc([n.title, n.note, n.fix].filter(Boolean).join('. '))}" style="left:${n.x}px;top:${n.y.toFixed(0)}px;width:${CARD}px;height:${n.h}px"><b>${n.icon} ${esc(n.title)}</b>${n.lines.map((t) => `<span>${esc(t).replace('▲', '<i class="up">▲</i>').replace('▼', '<i class="down">▼</i>').replace('●', '<i class="fit">●</i>')}</span>`).join('')}${n.note ? `<em>${mark}${esc(n.note)}</em>` : ''}</${act ? 'button' : 'div'}>`;
     }).join('');
     return `<h3>Economy</h3>
-      <div class="eco-legend muted"><span><i class="down"></i>▼ too little: add what makes it</span><span><i class="fit"></i>● in balance</span><span><i class="up"></i>▲ too much: add what uses it, or sell it</span><span><i></i>not moving yet</span><span>Thicker: more a minute. Dashed: not measured. Click a card to see it on the map.</span> <button class="mini" data-action="panel" data-arg="goods">📦 As a table</button></div>
+      <div class="eco-legend muted"><span><i class="down"></i>▼ too little: add what makes it</span><span><i class="fit"></i>● in balance</span><span><i class="up"></i>▲ too much: add what uses it, or sell it</span><span><i></i>not moving yet</span><span>Thicker: more a minute. Dashed: not measured. Click a line for the page about that good, a card to see it on the map.</span> <button class="mini" data-action="panel" data-arg="goods">📦 As a table</button></div>
       <div class="eco" style="width:${g.width}px;height:${g.height}px">${heads}<svg width="${g.width}" height="${g.height}">${lines}</svg>${cards}</div>
       <div class="eco-problems">${this.roadsHtml()}${this.problemsHtml(6) || '<p class="muted">✓ No bottlenecks right now.</p>'}</div>`;
   }
@@ -1057,13 +1103,14 @@ export class CityHud {
       const btns = [
         c.overlay ? heat(c.overlay, 'Map', c.at) : '',
         c.build ? this.buildButton(c.build) : '',
-        c.panel ? `<button class="mini" data-action="panel" data-arg="${c.panel}">${c.panel === 'budget' ? '₡ Budget' : c.panel === 'policy' ? '📜 Policies' : '📊 Economy'}</button>` : '',
+        c.panel ? `<button class="mini" data-action="panel" data-arg="${c.panel}">${pageName(c.panel)}</button>` : '',
       ].join('');
       return `<div class="mood-row"><div class="mood-head"><b>${c.icon} ${esc(c.text)}</b><span class="mood-bar"><i class="${c.points < 0 ? 'neg' : 'pos'}" style="width:${Math.max(3, (Math.abs(c.points) / top) * 100).toFixed(0)}%"></i></span><b class="${c.points < 0 ? 'neg' : 'pos'}">${pts(c.points)}</b></div>
         <div class="mood-sub"><span class="muted">${c.houses ? `${c.houses} house${c.houses > 1 ? 's' : ''}${(c.share ?? 1) < 0.9 ? `, on and off (${Math.round((c.share ?? 1) * 100)}% of the time)` : ''}. ` : 'Everyone. '}${esc(c.fix)}</span>${btns}</div></div>`;
     }).join('');
     return `<h3>${happiness >= 60 ? '😊' : happiness >= 40 ? '😐' : '😟'} Happiness ${Math.round(happiness)}%</h3>
       <p class="muted">People are ${best}% happy when nothing is wrong. This is what changed that over the last game minute:</p>
+      ${this.curves('mood', [{ curves: [['Happiness', LINE.have, (p) => p.happy * 100, true]], max: 100, unit: '%' }])}
       ${rows || '<p>👍 Nothing weighs on them.</p>'}
       <div class="mood-maps">${heat('happiness', 'Which houses are unhappy')}${heat('pollution', 'Smoke')}</div>
       <p class="muted">Below 45% strikes are likely in a town of more than 100; below 35% nobody moves in. Houses want what the next level needs, so growing raises the bar.</p>`;
@@ -1115,14 +1162,115 @@ export class CityHud {
   }
 
   private adviceHtml(a: Advice): string {
-    const act = a.action;
-    const btn = !act ? '' : act.kind === 'build' ? this.buildButton(act.type, a.label)
-      : act.kind === 'buildAt' ? `<button class="mini" data-action="build-at" data-arg="${act.type},${act.tx},${act.ty}">${esc(a.label ?? 'Build')}</button>`
-      : act.kind === 'panel' ? `<button class="mini" data-action="panel" data-arg="${act.panel}">${esc(a.label ?? 'Open')}</button>`
-      : `<button class="mini" data-action="goto" data-arg="${act.x},${act.y}">${esc(a.label ?? 'Show')}</button>`;
     // Locked: the way there says more than the general advice.
-    const why = (act?.kind === 'build' && this.wayHtml(act.type)) || `<div class="muted">${esc(a.why)}</div>`;
-    return `<div class="advice sev${a.severity}"><div class="advice-head"><span>${a.icon}</span><b>${esc(a.text)}</b>${btn}</div>${why}</div>`;
+    const why = (a.action?.kind === 'build' && this.wayHtml(a.action.type)) || `<div class="muted">${esc(a.why)}</div>`;
+    return `<div class="advice sev${a.severity}"><div class="advice-head"><span>${a.icon}</span><b>${esc(a.text)}</b>${this.actButton(a.action, a.label)}</div>${why}</div>`;
+  }
+
+  /** The one button that carries out a piece of advice. */
+  private actButton(act: AdviceAction | undefined, label?: string): string {
+    const b = (action: string, arg: string, text: string) => `<button class="mini" data-action="${action}" data-arg="${arg}">${esc(label ?? text)}</button>`;
+    switch (act?.kind) {
+      case undefined: return '';
+      case 'build': return this.buildButton(act.type, label);
+      case 'buildAt': return b('build-at', `${act.type},${act.tx},${act.ty}`, 'Build');
+      case 'trade': return b('rule', `${act.good}:${act.import}:${act.export}`, 'Trade');
+      case 'heat': return b('heat', act.overlay, '🗺 Map');
+      case 'panel': return b('panel', act.panel, 'Open');
+      case 'goto': return b('goto', `${act.x},${act.y}`, 'Show');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The pages behind the top bar: the answer, the curves, then the details
+
+  private answerHtml(a: Answer, map = ''): string {
+    const hints = a.hints.map((h) => `<li><span>${esc(h.text)}</span>${this.actButton(h.act, h.label)}</li>`).join('');
+    return `<div class="answer is-${a.tone}"><b>${a.tone === 'idle' ? '' : `<i class="${a.tone}">${TONE_MARK[a.tone]}</i> `}${esc(a.title)}</b>${a.text ? `<p>${esc(a.text)}</p>` : ''}${hints ? `<ol>${hints}</ol>` : ''}</div>${map ? `<div class="answer-maps">${map}</div>` : ''}`;
+  }
+
+  private mapButton(kind: OverlayKind, label: string): string {
+    return `<button class="mini ${this.overlay === kind ? 'on' : ''}" data-action="heat" data-arg="${kind}">🗺 ${label}</button>`;
+  }
+
+  /** Curves of the last years. Each line: its name, colour, value at a point, and whether to even it out over a minute. */
+  private curves(id: string, list: Array<Pick<CurveChart, 'unit' | 'gap' | 'max' | 'atLeast'> & { title?: string; curves: Array<[string, string, (p: TrendPoint) => number, boolean?]> }>): string {
+    const points = this.world.city!.players[this.game.humanPlayer]!.trends?.points ?? [];
+    const shown = recent(points, this.span);
+    const years = yearsOf(shown);
+    const html = list.map(({ title, curves, ...rest }, k) => {
+      const chart: CurveChart = {
+        ...rest, id: `${id}-${k}`, years,
+        // Evened out first, so that a longer or shorter span does not change the line.
+        curves: curves.map(([name, color, value, even]) => ({ name, color, values: (even ? smooth(points.map(value)) : points.map(value)).slice(points.length - shown.length) })),
+      };
+      this.charts.set(chart.id, chart);
+      return `${title ? `<h4>${title}</h4>` : ''}${curveSvg(chart)}`;
+    }).join('');
+    const spans = [2, 10].map((n) => `<button class="mini ${this.span === n ? 'on' : ''}" data-action="span" data-arg="${n}">${n} years</button>`).join('');
+    return `<div class="curves"><div class="curve-span">${spans}</div>${html}</div>`;
+  }
+
+  private readCurveAt(e: PointerEvent): void {
+    const svg = (e.target as Element).closest<SVGSVGElement>('svg.curve');
+    const chart = svg && this.charts.get(svg.dataset.curve ?? '');
+    const box = svg?.getBoundingClientRect();
+    const at = chart && box ? readCurve(chart, (e.clientX - box.left) / box.width) : null;
+    this.readout.classList.toggle('hidden', !at);
+    if (!at || !box) return;
+    const x = box.left + at.x * box.width;
+    Object.assign(this.readout.style, { left: `${x}px`, top: `${box.top}px`, height: `${(box.height * (CHART.H - CHART.B)) / CHART.H}px` });
+    // The text stays on the screen near its edges.
+    this.readout.classList.toggle('left', x > window.innerWidth - 230);
+    this.readout.innerHTML = `<span>${esc(at.text)}</span>`;
+  }
+
+  private goodHtml(): string {
+    const g = this.good;
+    const p = goodPage(this.world, this.game.humanPlayer, g);
+    const list = (title: string, rows: GoodUse[], none: string) => `<h4>${title}</h4>${rows.map((r) => `<div class="use-row"><b>${r.count} ${esc(r.name)}${r.count > 1 && !r.name.endsWith('s') ? 's' : ''}</b><span class="${r.trouble ? 'warn' : 'muted'}">${esc(r.trouble || 'working')}</span>${r.at ? `<button class="mini" data-action="goto" data-arg="${r.at.x},${r.at.y}">Show</button>` : ''}</div>`).join('') || `<p class="muted">${none}</p>`}`;
+    const val = (k: 0 | 1 | 2 | 3) => (t: TrendPoint) => t.goods[g]?.[k] ?? 0;
+    return `<h3>${GOODS[g].icon} ${esc(GOODS[g].name)}</h3>
+      ${this.answerHtml(p, `${this.mapButton('goods', 'Who makes and uses it')}<button class="mini" data-action="panel" data-arg="goods">📦 All goods</button><button class="mini" data-action="panel" data-arg="economy">📊 Economy</button>`)}
+      ${this.curves('good', [
+        { title: 'Made and needed, a minute', gap: true, atLeast: 10, curves: [['Made', LINE.have, val(0)], ['Needed', LINE.want, val(1)]] },
+        { title: 'Stock', atLeast: 20, curves: [['In store', LINE.have, val(2)], ['With makers, users and markets', LINE.want, val(3)]] },
+      ])}
+      <p class="muted">Now: ${Math.round(p.store)} in store, ${Math.round(p.atMakers)} waiting where it is made, ${Math.round(p.atUsers)} where it is used or sold. Your stores hold ${Math.round(p.stores.held)} of ${p.stores.cap} in all, shared by every good. Sales, purchases and building sites move the stock too, but do not count as made or needed.</p>
+      ${list('Who makes it', p.makers, 'Nobody.')}${list('Who uses or sells it', p.users, 'Nobody but building sites and trade.')}`;
+  }
+
+  private peopleHtml(): string {
+    const pc = this.world.city!.players[this.game.humanPlayer]!;
+    return `<h3>👥 People</h3>${this.answerHtml(peopleAnswer(this.world, this.game.humanPlayer), this.mapButton('happiness', 'Happy and unhappy houses'))}
+      ${this.curves('people', [{ atLeast: 20, curves: [['People', LINE.have, (p) => p.people], ['Places in houses', LINE.want, (p) => p.places]] }])}
+      <table class="goods"><tr><th></th><th>People</th></tr>${TIERS.filter((t) => t.id <= 1 || pc.population[t.id] > 0).map((t) => `<tr><td>${t.name}</td><td>${fmt(pc.population[t.id])}</td></tr>`).join('')}</table>`;
+  }
+
+  private jobsHtml(): string {
+    const w = this.world;
+    const me = this.game.humanPlayer;
+    const pc = w.city!.players[me]!;
+    const rows = understaffed(w, me).slice(0, 6).map((r) => `<div class="use-row"><b>${r.count} ${esc(r.name)}</b><span class="warn">${r.workers} of ${r.jobs} workers</span><button class="mini" data-action="goto" data-arg="${r.at.x},${r.at.y}">Show</button></div>`).join('');
+    return `<h3>👷 Jobs</h3>${this.answerHtml(jobsAnswer(w, me), this.mapButton('work', 'Where workers are missing'))}
+      ${this.curves('jobs', [{ gap: true, atLeast: 10, curves: [['Workers', LINE.have, (p) => p.workforce], ['Jobs', LINE.want, (p) => p.jobs]] }])}
+      <p class="muted">Blue: more workers than jobs. Red: more jobs than workers.</p>
+      <table class="goods"><tr><th></th><th>Workers</th><th>Employed</th><th>Jobs</th></tr>${TIERS.filter((t) => t.id <= 1 || pc.workforce[t.id] > 0 || pc.jobs[t.id] > 0).map((t) => `<tr><td>${t.name}</td><td>${pc.workforce[t.id]}</td><td>${pc.employed[t.id]}</td><td>${pc.jobs[t.id]}</td></tr>`).join('')}</table>
+      ${rows ? `<h4>Short of workers</h4>${rows}` : ''}`;
+  }
+
+  private powerHtml(): string {
+    const w = this.world;
+    const me = this.game.humanPlayer;
+    const pc = w.city!.players[me]!;
+    const cap = pc.storeCapacity ?? 0;
+    return `<h3>⚡ Power</h3>${this.answerHtml(powerAnswer(w, me), `${this.mapButton('power', 'Who has power')}<button class="mini" data-action="panel" data-arg="policy">📜 Energy policy</button>`)}
+      ${this.curves('power', [
+        { title: 'Made and needed, MW', gap: true, atLeast: 10, curves: [['Made', LINE.have, (p) => p.power], ['Needed', LINE.want, (p) => p.demand]] },
+        ...(cap ? [{ title: `Stored, of ${fmt(cap)}`, max: cap, curves: [['Stored', LINE.have, (p: TrendPoint) => p.stored]] as Array<[string, string, (p: TrendPoint) => number]> }] : []),
+      ])}
+      ${cap ? '' : '<p class="muted">You have no power storage. Dams and grid batteries keep what is left over for nights and calm spells.</p>'}
+      <table class="goods"><tr><th></th><th>Now</th><th>At best</th></tr>${powerSources(w, me).map((r) => `<tr><td>${r.count} ${esc(r.name)}</td><td>${Math.round(r.now)} MW</td><td>${r.best} MW</td></tr>`).join('')}</table>`;
   }
 
   /** Policies by area, and the energy mix that the energy policy shapes. */
@@ -1508,6 +1656,7 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
 
   private renderPanel(): void {
     if (!this.panelKind || this.panelHeld) return;
+    this.charts.clear();
     const html = this.panelHtml();
     if (html === this.lastPanel) return;
     this.lastPanel = html;
@@ -1522,6 +1671,16 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
         return close + this.moodHtml();
       case 'economy':
         return close + this.economyHtml();
+      case 'good':
+        return close + this.goodHtml();
+      case 'people':
+        return close + this.peopleHtml();
+      case 'jobs':
+        return close + this.jobsHtml();
+      case 'power':
+        return close + this.powerHtml();
+      case 'history':
+        return close + this.historyHtml();
       case 'goods': {
         const stored: Record<string, number> = {};
         const sites: Record<string, number> = {};
@@ -1536,10 +1695,11 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
           const used = f.need;
           const bal = made - used;
           const need = sites[g] ?? 0;
-          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="gap ${f.tone}">${made || used ? `${sign(bal)} ${this.arrow(f)}` : ''}</td><td class="${f.lasts !== null && f.lasts <= RUNNING_OUT ? 'neg' : ''}">${f.lasts === null ? '' : yearsText(f.lasts).replace('about ', '')}</td><td class="${need > (stored[g] ?? 0) ? 'neg' : ''}">${need ? Math.ceil(need) : ''}</td></tr>`;
+          return `<tr><td><button class="link" data-action="panel" data-arg="good:${g}">${GOODS[g].icon} ${GOODS[g].name}</button></td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="gap ${f.tone}">${made || used ? `${sign(bal)} ${this.arrow(f)}` : ''}</td><td class="${f.lasts !== null && f.lasts <= RUNNING_OUT ? 'neg' : ''}">${f.lasts === null ? '' : yearsText(f.lasts).replace('about ', '')}</td><td class="${need > (stored[g] ?? 0) ? 'neg' : ''}">${need ? Math.ceil(need) : ''}</td></tr>`;
         }).join('');
-        return `${close}<h3>Goods</h3><table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th title="What is used, or would be if there were enough">Needed/min</th><th>Gap</th><th title="How long your stock covers the gap">Lasts</th><th title="What your building sites are still waiting for">Sites need</th></tr>${rows}</table>
-          <p class="muted">Made and used over the last game minute; needed is what is used, or would be if there were enough: hungry homes count. It leaves out building sites, recruits and exports. Trucks carry goods from producers to whoever needs them, or into the Town Hall and warehouses.</p>`;
+        const room = Math.max(1, storesOf(this.world, this.game.humanPlayer).cap);
+        return `${close}<h3>📦 Goods and stores</h3>${this.answerHtml(storageAnswer(this.world, this.game.humanPlayer))}${this.curves('stores', [{ title: `All goods in your stores, of ${room} at most`, max: room, curves: [['In store', LINE.have, (p) => Object.values(p.goods).reduce((t, v) => t + v![2], 0)]] }])}<table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th title="What is used, or would be if there were enough">Needed/min</th><th>Gap</th><th title="How long your stock covers the gap">Lasts</th><th title="What your building sites are still waiting for">Sites need</th></tr>${rows}</table>
+          <p class="muted">Click a good for its curves and what to do. Made and used over the last game minute; needed is what is used, or would be if there were enough: hungry homes count. It leaves out building sites, recruits and exports. Trucks carry goods from producers to whoever needs them, or into the Town Hall and warehouses.</p>`;
       }
       case 'trade': {
         const ports = this.world.buildings.filter((b) => b.owner === this.game.humanPlayer && b.type === 'trade_port');
@@ -1574,7 +1734,8 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
         const l = pc.lastYear;
         const row = (name: string, a: number, b: number, neg = false) => `<tr><td>${name}</td><td class="${neg ? 'neg' : 'pos'}">${neg ? '−' : ''}${fmt(a)}</td><td class="${neg ? 'neg' : 'pos'}">${neg ? '−' : ''}${fmt(b)}</td></tr>`;
         const net = (x: typeof y) => x.taxes + x.trade - x.imports - x.upkeep - x.roads - x.construction - x.military;
-        return `${close}<h3>Budget</h3><table class="goods"><tr><th></th><th>This year</th><th>Last year</th></tr>
+        return `${close}<h3>₡ Budget</h3>${this.answerHtml(moneyAnswer(this.world, this.game.humanPlayer))}
+          ${this.curves('money', [{ title: 'Money', atLeast: 1000, unit: '₡', curves: [['Credits', LINE.have, (p) => p.credits]] }, { title: 'Income and running costs, a year', gap: true, atLeast: 100, unit: '₡', curves: [['Income', LINE.have, (p) => p.earned * (120 / TREND_EVERY), true], ['Running costs', LINE.want, (p) => p.spent * (120 / TREND_EVERY), true]] }])}<table class="goods"><tr><th></th><th>This year</th><th>Last year</th></tr>
           ${row('Taxes', y.taxes, l.taxes)}${row('Exports', y.trade, l.trade)}${row('Imports', y.imports, l.imports, true)}${row('Building upkeep', y.upkeep, l.upkeep, true)}${row('Road upkeep', y.roads, l.roads, true)}${row('Military', y.military, l.military, true)}
           <tr class="total"><td>Running balance</td><td>${sign(net(y) + y.construction)}</td><td>${sign(net(l) + l.construction)}</td></tr>
           ${row('Construction', y.construction, l.construction, true)}${y.freight || l.freight ? row('<span class="muted">of which hired freight</span>', y.freight ?? 0, l.freight ?? 0, true) : ''}
@@ -1582,7 +1743,7 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
           <div class="tax-row">Taxes <button class="btn" data-action="tax" data-arg="-0.1">−</button><b>${Math.round(pc.taxRate * 100)}%</b><button class="btn" data-action="tax" data-arg="0.1">+</button>
           <span class="muted">Higher taxes bring money but make people unhappy.</span></div>
           <p class="muted">GDP (goods made, at reference prices): this year ₡${fmt(pc.gdp)}, last year ₡${fmt(pc.lastGdp)}.</p>
-          ${this.historyHtml()}`;
+          <button class="mini wide" data-action="panel" data-arg="history">📅 Your history next to your rivals'</button>`;
       }
       case 'menu':
         return `${close}<h3>Game</h3><div class="menu-col">
@@ -1699,7 +1860,7 @@ const CITY_HELP = `
       and Space ages, with new people, goods, power and units.</li>
     <li><b>Win</b> by the economy, by federation, by the Space Elevator or by conquest (progress in 🔬).</li>
   </ol>
-  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up, has goods piling up or is running out of them. The strip in the top bar shows your stocks: red ▼ used faster than made, green ● in balance (or evened out by trade), blue ▲ made faster than used. Click it for the cause and the fix. 😊 at the top opens what makes people unhappy, with the map that shows it. Roads wear out and slow your trucks: Maintenance Depots repair them (🗺 → 🛣). 📊 draws your economy from raw materials to industry, services and homes: red lines are short, green ones in balance, blue ones more than you use. 📦 shows goods made and used, ₡ the budget, taxes and
+  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up, has goods piling up or is running out of them. <b>Click anything in the top bar</b> for its page: what is wrong and what to do, curves of the last years, and the map that shows it. The stocks there: red ▼ used faster than made, green ● in balance (or evened out by trade), blue ▲ made faster than used. Roads wear out and slow your trucks: Maintenance Depots repair them (🗺 → 🛣). 📊 draws your economy from raw materials to industry, services and homes: red lines are short, green ones in balance, blue ones more than you use. 📦 shows goods made and used, ₡ the budget, taxes and
   history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes, <b>Ctrl+Z</b> takes back your last building, road or demolition (up to 20; unfinished buildings are refunded in full), <b>/</b> finds a building by name. Right click a deposit, shore, farmland or forest to build what belongs there. Power and water reach buildings
   along the roads. Sound and music: ☰.</p>
 `;

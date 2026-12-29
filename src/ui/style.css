@@ -1554,3 +1554,35 @@ button.eco-card:hover { background: #243140; }
 .mood-maps { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .mini.on { border-color: var(--accent); color: var(--accent); }
 .mini.wide { width: auto; padding: 2px 8px; }
+
+/* The pages behind the top bar: the answer, curves of the last years, then the details. */
+.gflow[data-panel]:hover { background: rgba(255, 255, 255, 0.12); }
+.answer { margin: 6px 0 8px; padding: 8px 10px; border-left: 4px solid #6b8299; border-radius: 6px; background: rgba(255, 255, 255, 0.05); }
+.answer.is-down { border-left-color: var(--short); }
+.answer.is-fit { border-left-color: var(--fit); }
+.answer.is-up { border-left-color: var(--over); }
+.answer > b { font-size: 14.5px; }
+.answer p { margin: 3px 0 0; color: #c3cdd7; }
+.answer ol { margin: 8px 0 0; padding: 0; list-style: none; }
+.answer li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.answer li .mini, .answer-maps .mini, .curve-span .mini, .use-row .mini { flex: none; width: auto; white-space: nowrap; padding: 2px 8px; }
+.answer-maps { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.city-panel h4 { margin: 10px 0 2px; font-size: 12.5px; }
+.curves { position: relative; }
+.curve-span { display: flex; justify-content: flex-end; gap: 4px; }
+.curves .chart-legend b { font-variant-numeric: tabular-nums; }
+.curve { display: block; width: 100%; height: auto; margin: 2px 0 6px; touch-action: pan-y; }
+.curve text { font-size: 10px; fill: var(--muted, #9aa4b2); }
+.curve .grid { stroke: rgba(255, 255, 255, 0.08); }
+.curve .zero { stroke: rgba(255, 255, 255, 0.28); }
+.curve .gap-up { fill: var(--over); fill-opacity: 0.28; }
+.curve .gap-down { fill: var(--short); fill-opacity: 0.32; }
+.curve-tip { position: fixed; z-index: 8; width: 0; border-left: 1px solid rgba(255, 255, 255, 0.6); pointer-events: none; }
+.curve-tip.hidden { display: none; }
+.curve-tip span { position: absolute; left: 6px; top: 0; padding: 2px 7px; white-space: nowrap; font-size: 12px; border-radius: 6px; background: #0b0f14; border: 1px solid rgba(255, 255, 255, 0.2); }
+.curve-tip.left span { left: auto; right: 6px; }
+.use-row { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+.use-row span { flex: 1; }
+.link { padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.3); text-underline-offset: 3px; }
+.link:hover { text-decoration-color: currentColor; }
+.eco-link[data-action] { cursor: pointer; }

@@ -15,10 +15,11 @@ import { get } from '../sim/city/state.ts';
 import type { World } from '../sim/world.ts';
 import { buildName, landSuits, powerChoice } from './buildGuide.ts';
 import { moodCauses, type Mood } from './mood.ts';
+import type { OverlayKind } from './overlays.ts';
 import { settlers } from './population.ts';
 import { recentRoadWear } from './roadWear.ts';
 
-export type AdviceAction = { kind: 'build'; type: string } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number } | { kind: 'buildAt'; type: string; tx: number; ty: number };
+export type AdviceAction = { kind: 'build'; type: string } | { kind: 'trade'; good: GoodId; import: number; export: number } | { kind: 'heat'; overlay: OverlayKind; good?: GoodId } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number } | { kind: 'buildAt'; type: string; tx: number; ty: number };
 
 export interface Advice {
   /** 3 urgent, 2 important, 1 a good idea. */

@@ -105,6 +105,10 @@ conquest victory, or endless sandbox.
 Mobile: build palette at the bottom, drag to draw roads/rail/walls (the M3 wall tool),
 bottom sheets for info, pause in one tap. Desktop gets hotkeys on top.
 
+**Pages behind the top bar.** Each figure leads to a page of the same shape: answer and buttons (`src/ui/answers.ts`),
+curves (`src/ui/curves.ts`), details, map. The curves come from `src/sim/city/trends.ts`: a point every 5 game
+seconds for ten years, for the player only; nothing in the simulation reads it, so balance is unchanged.
+
 ---
 
 ## 4. AI

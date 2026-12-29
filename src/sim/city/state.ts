@@ -1,6 +1,7 @@
 // State of the economy game, kept on the World (world.city). Plain data only:
 // typed arrays, arrays and records, so a save is a structured clone.
 
+import type { Trends } from './trends.ts';
 import { AUTOMATION, type HouseNeed } from '../../data/city.ts';
 import type { Building } from '../types.ts';
 import { GOOD_IDS, perTier, type GoodId, type PerTier } from '../../data/goods.ts';
@@ -206,6 +207,8 @@ export interface PlayerCity {
   bestGdp?: number;
   /** Yearly history for graphs. */
   history: Array<{ year: number; population: number; credits: number; gdp: number }>;
+  /** The last ten years every few seconds, for the curves (trends.ts). People only, not AI nations. */
+  trends?: Trends;
 }
 
 export interface CityState {

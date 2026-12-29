@@ -6,10 +6,12 @@ import { POLLUTION_RADIUS, ROAD } from '../data/city.ts';
 import type { BuildingDef, ServiceKind } from '../data/types.ts';
 import { cityPlacementProblem, landYield } from '../sim/city/place.ts';
 import { searchRoads } from '../sim/city/roads.ts';
+import { jobsOf } from '../sim/city/state.ts';
+import type { GoodId } from '../data/goods.ts';
 import { Deposit, Terrain } from '../sim/map.ts';
 import type { World } from '../sim/world.ts';
 
-export type OverlayKind = 'land' | 'roads' | 'water' | 'power' | 'market' | 'police' | 'health' | 'school' | 'data' | 'university' | 'happiness' | 'pollution' | 'site';
+export type OverlayKind = 'land' | 'roads' | 'water' | 'power' | 'market' | 'police' | 'health' | 'school' | 'data' | 'university' | 'happiness' | 'pollution' | 'work' | 'goods' | 'site';
 
 export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; legend: string }> = [
   { id: 'land', icon: '🌾', name: 'Land', legend: 'Green: fertile farmland. Brown: ore, grey: stone, black: oil, teal: rare earths, yellow-green: uranium deposits.' },
@@ -24,6 +26,8 @@ export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; lege
   { id: 'data', icon: '📡', name: 'Data', legend: 'Cyan: on the data network (Digital age: data exchanges). Towers need it.' },
   { id: 'happiness', icon: '😊', name: 'Happiness', legend: 'Houses from red (unhappy) to green (happy).' },
   { id: 'pollution', icon: '🏭', name: 'Pollution', legend: 'Red haze around heavy industry: houses nearby are less happy.' },
+  { id: 'work', icon: '👷', name: 'Jobs', legend: 'Workplaces from red (nobody works there) to green (fully staffed). Grey: houses.' },
+  { id: 'goods', icon: '📦', name: 'Goods', legend: 'Orange: makes it. Purple: uses or sells it. Red: one of these at a standstill. White: stores.' },
 ];
 
 /** Ruined red, over amber at half, to green as new: each step on the way shows. */
@@ -159,7 +163,8 @@ export interface OverlayResult {
 
 const hex = (r: number, g: number, b: number) => (r << 16) | (g << 8) | b;
 
-export function computeOverlay(world: World, kind: OverlayKind, viewer: number): OverlayResult {
+/** `good`: the one the goods overlay follows. */
+export function computeOverlay(world: World, kind: OverlayKind, viewer: number, good: GoodId = 'food'): OverlayResult {
   const map = world.map;
   const n = map.width * map.height;
   const out = new Uint8Array(n * 4);
@@ -230,6 +235,30 @@ export function computeOverlay(world: World, kind: OverlayKind, viewer: number):
       if (b.type !== 'house' || !b.complete) continue;
       const h = b.city!.happiness;
       paintBuilding(b.tx, b.ty, b.w, b.h, Math.round(255 * (1 - h)), Math.round(220 * h), 60);
+    }
+    return { tiles: out, marks };
+  }
+
+  if (kind === 'work') {
+    for (const b of mine) {
+      if (!b.complete) continue;
+      if (b.type === 'house') paintBuilding(b.tx, b.ty, b.w, b.h, 150, 160, 170, 120);
+      else if (b.def.econ?.jobs) paintBuilding(b.tx, b.ty, b.w, b.h, ...conditionColor(Math.min(1, b.city!.workers / Math.max(1, jobsOf(b)))));
+    }
+    return { tiles: out, marks };
+  }
+
+  if (kind === 'goods') {
+    for (const b of mine) {
+      const e = b.def.econ;
+      if (!b.complete || !e) continue;
+      const makes = !!e.recipe?.out[good];
+      const shop = e.service?.kind === 'market' && (good === 'food' || good === 'goods' || good === 'electronics' || good === 'pharma');
+      if (makes || shop || e.recipe?.in[good] || e.supplies?.[good]) {
+        if (/^(No |Needs|Storage full|Empty)/.test(b.city!.status)) paintBuilding(b.tx, b.ty, b.w, b.h, 235, 60, 50);
+        else if (makes) paintBuilding(b.tx, b.ty, b.w, b.h, 240, 160, 20);
+        else paintBuilding(b.tx, b.ty, b.w, b.h, 144, 133, 233);
+      } else if (e.storage) paintBuilding(b.tx, b.ty, b.w, b.h, 235, 238, 242);
     }
     return { tiles: out, marks };
   }

@@ -11,7 +11,7 @@ import type { Building } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { unlockProblem } from '../sim/city/unlocks.ts';
 import { buildName, landSuits } from './buildGuide.ts';
-import { flow, flows, imported, RUNNING_OUT, yearsText } from './flows.ts';
+import { flow, flows, imported, RUNNING_OUT, yearsText, type Flow } from './flows.ts';
 
 export interface Bottleneck {
   building: number;
@@ -36,10 +36,10 @@ const HIDE = 0.25;
 /** Stock of a raw good that counts as a pile. */
 export const PILE = 60;
 
-const defs = Object.values(BUILDINGS) as BuildingDef[];
-const recipeMakes = (d: BuildingDef, g: GoodId) => (d.econ?.recipe?.out[g] ?? 0) > 0;
-const turnsInto = (d: BuildingDef, g: GoodId) => (d.econ?.recipe?.in[g] ?? 0) > 0;
-const a = (type: string) => `${/^[AEIOU]/.test(buildName(type)) ? 'an' : 'a'} ${buildName(type)}`;
+export const defs = Object.values(BUILDINGS) as BuildingDef[];
+export const recipeMakes = (d: BuildingDef, g: GoodId) => (d.econ?.recipe?.out[g] ?? 0) > 0;
+export const turnsInto = (d: BuildingDef, g: GoodId) => (d.econ?.recipe?.in[g] ?? 0) > 0;
+export const a = (type: string) => `${/^[AEIOU]/.test(buildName(type)) ? 'an' : 'a'} ${buildName(type)}`;
 
 /** Why a producer's goods stay where they are: the stores are full, or its truck can't keep up. */
 function full(world: World, b: Building): string {
@@ -130,33 +130,61 @@ function piles(world: World, me: number, mine: Building[]): Map<Building, Found>
   return out;
 }
 
+/** What it takes to have more of a good. */
+export interface Supply {
+  /** You are selling it. */
+  selling: boolean;
+  makers: Building[];
+  /** One being built. */
+  coming?: Building;
+  /** Units a minute the makers you have would give if nothing held them up, when that is enough but they give far less. */
+  held?: number;
+  /** What to build and how many, and what should feed it if that is short too. */
+  def?: BuildingDef;
+  more: number;
+  feed?: GoodId;
+  feeder?: BuildingDef;
+}
+
+export function supplyOf(world: World, me: number, f: Flow): Supply {
+  const g = f.good;
+  const pc = world.city!.players[me]!;
+  const makers = world.buildings.filter((b) => b.owner === me && b.city && recipeMakes(b.def, g));
+  const working = makers.filter((b) => b.complete);
+  const could = working.reduce((t, b) => t + (b.def.econ!.recipe!.out[g]! * 60 * (b.def.econ!.extract ? b.city!.yield : 1)) / b.def.econ!.recipe!.seconds, 0);
+  const selling = [pc.trade, ...Object.values(pc.deals)].some((d) => (d[g]?.export ?? -1) >= 0);
+  // Best one whose input is piling up; else one like you have.
+  const ways = defs.filter((d) => recipeMakes(d, g) && AGES[d.age].index <= pc.age);
+  const fed = ways.find((d) => (Object.keys(d.econ!.recipe!.in) as GoodId[]).some((i) => get(pc.stockpile, i) >= PILE || flow(world, me, i).trend === 'up'));
+  const def = fed ?? makers[0]?.def ?? ways[0];
+  const out: Supply = { selling, makers, coming: makers.find((b) => !b.complete), def, more: 0 };
+  if (could > f.need && f.made < could * 0.7) out.held = could;
+  if (def) {
+    // More of it takes more of what goes into it.
+    out.feed = (Object.keys(def.econ!.recipe!.in) as GoodId[]).find((i) => flow(world, me, i).trend !== 'up' && get(pc.stockpile, i) < PILE);
+    out.feeder = out.feed && defs.find((d) => recipeMakes(d, out.feed!));
+    out.more = Math.max(1, Math.ceil((f.need - f.made) / ((def.econ!.recipe!.out[g]! * 60) / def.econ!.recipe!.seconds) - 0.1));
+  }
+  return out;
+}
+
+/** "about 3 more Food Plants", "another Farm", "a Sawmill". */
+export function moreText(s: Supply): string {
+  return s.more > 1 ? `about ${s.more} more ${s.def!.name}s` : s.makers.some((b) => b.def === s.def) ? `another ${s.def!.name}` : a(s.def!.id);
+}
+
 /** Goods used faster than they are made, and soon gone: marked on what uses them. */
 function shortages(world: World, me: number, mine: Building[]): Map<Building, Found> {
-  const pc = world.city!.players[me]!;
   const out = new Map<Building, Found>();
   for (const f of flows(world, me)) {
     const g = f.good;
     if (f.lasts === null || f.lasts > RUNNING_OUT || imported(world, me, g)) continue;
     const users = mine.filter((b) => b.complete && (turnsInto(b.def, g) || (b.def.econ?.service?.kind === 'market' && (g === 'food' || g === 'goods' || g === 'electronics' || g === 'pharma'))));
-    const makers = mine.filter((b) => recipeMakes(b.def, g));
-    const working = makers.filter((b) => b.complete);
-    const could = working.reduce((t, b) => t + (b.def.econ!.recipe!.out[g]! * 60 * (b.def.econ!.extract ? b.city!.yield : 1)) / b.def.econ!.recipe!.seconds, 0);
-    // Best one whose input is piling up; else one like you have.
-    const ways = defs.filter((d) => recipeMakes(d, g) && AGES[d.age].index <= pc.age);
-    const fed = ways.find((d) => (Object.keys(d.econ!.recipe!.in) as GoodId[]).some((i) => get(pc.stockpile, i) >= PILE || flow(world, me, i).trend === 'up'));
-    const def = fed ?? makers[0]?.def ?? ways[0];
+    const s = supplyOf(world, me, f);
     let fix = 'Import it (🚢).';
-    if (makers.length > working.length) fix = `More is coming: a ${makers.find((b) => !b.complete)!.def.name} is being built.`;
-    else if (could > f.need && f.made < could * 0.7) fix = `What you have could make ${Math.round(could)} a minute but makes ${Math.round(f.made)}: look for what holds up your ${working[0]!.def.name}.`;
-    else if (def) {
-      // More of it takes more of what goes into it.
-      const feed = (Object.keys(def.econ!.recipe!.in) as GoodId[]).find((i) => flow(world, me, i).trend !== 'up' && get(pc.stockpile, i) < PILE);
-      const feeder = feed && defs.find((d) => recipeMakes(d, feed));
-      const each = (def.econ!.recipe!.out[g]! * 60) / def.econ!.recipe!.seconds;
-      const more = Math.ceil((f.need - f.made) / each - 0.1);
-      const selling = [pc.trade, ...Object.values(pc.deals)].some((d) => (d[g]?.export ?? -1) >= 0);
-      fix = `${selling ? 'Stop exporting it (🚢). ' : ''}Build ${more > 1 ? `about ${more} more ${def.name}s` : makers.some((b) => b.def === def) ? `another ${def.name}` : a(def.id)}${feeder ? `, and ${a(feeder.id)} to feed it` : ''}, or import it (🚢).`;
-    }
+    if (s.coming) fix = `More is coming: a ${s.coming.def.name} is being built.`;
+    else if (s.held) fix = `What you have could make ${Math.round(s.held)} a minute but makes ${Math.round(f.made)}: look for what holds up your ${s.makers[0]!.def.name}.`;
+    else if (s.def) fix = `${s.selling ? 'Stop exporting it (🚢). ' : ''}Build ${moreText(s)}${s.feeder ? `, and ${a(s.feeder.id)} to feed it` : ''}, or import it (🚢).`;
     const text = `${GOODS[g].name} running out: ${Math.floor(f.stock)} left, ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute (lasts ${yearsText(f.lasts)})`;
     for (const b of users) out.set(b, { icon: GOODS[g].icon, stopped: false, over: 0, text, fix });
   }

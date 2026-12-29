@@ -22,13 +22,14 @@ export interface MoodCause {
   fix: string;
   overlay?: OverlayKind;
   build?: BuildingTypeId;
-  panel?: 'budget' | 'policy' | 'economy';
+  /** Page about it (PanelKind, or `good:` and a good). */
+  panel?: string;
 }
 
 const NEEDS: Record<string, Pick<MoodCause, 'icon' | 'text' | 'fix' | 'overlay' | 'build' | 'panel'>> = {
-  food: { icon: '🍞', text: 'No food', fix: 'They need a stocked market nearby.', overlay: 'market', panel: 'economy' },
+  food: { icon: '🍞', text: 'No food', fix: 'They need a stocked market nearby.', overlay: 'market', panel: 'good:food' },
   water: { icon: '💧', text: 'No water', fix: 'More pumps, or a Water Tower closer by.', overlay: 'water', panel: 'economy' },
-  power: { icon: '⚡', text: 'No power', fix: 'More power or fuel, on the same roads.', overlay: 'power', panel: 'economy' },
+  power: { icon: '⚡', text: 'No power', fix: 'More power or fuel, on the same roads.', overlay: 'power', panel: 'power' },
   police: { icon: '🚓', text: 'No police', fix: 'A Police Station in reach.', overlay: 'police', build: 'police_station' },
   health: { icon: '🏥', text: 'No clinic', fix: 'A Clinic in reach.', overlay: 'health', build: 'clinic' },
   school: { icon: '🎓', text: 'No school', fix: 'A School in reach.', overlay: 'school', build: 'school' },
@@ -36,7 +37,7 @@ const NEEDS: Record<string, Pick<MoodCause, 'icon' | 'text' | 'fix' | 'overlay' 
   university: { icon: '🏛', text: 'No university', fix: 'A University in reach.', overlay: 'university', build: 'university' },
 };
 const need = (n: string): (typeof NEEDS)[string] =>
-  NEEDS[n] ?? { icon: GOODS[n as GoodId]?.icon ?? '❔', text: `No ${GOODS[n as GoodId]?.name.toLowerCase() ?? n}`, fix: 'Make or import it; markets sell it.', overlay: 'market', panel: 'economy' };
+  NEEDS[n] ?? { icon: GOODS[n as GoodId]?.icon ?? '❔', text: `No ${GOODS[n as GoodId]?.name.toLowerCase() ?? n}`, fix: 'Make or import it; markets sell it.', overlay: 'market', panel: GOODS[n as GoodId] ? `good:${n}` : 'economy' };
 
 /** Causes for these houses (all of yours by default), worst first, weighted by how many live there as the game does. */
 export function moodCauses(world: World, me: number, only?: Building[]): { happiness: number; best: number; causes: MoodCause[] } {
@@ -70,7 +71,7 @@ export function moodCauses(world: World, me: number, only?: Building[]): { happi
     for (const n of m.losing) if (!m.missing.includes(n)) add(n, h, w, 0.25 / m.losing.length, need(n));
     if (m.pollution > 0.005) add('pollution', h, w, m.pollution, { icon: '🏭', text: 'Factory smoke', fix: 'Keep houses about 10 tiles from heavy industry, wells and power plants.', overlay: 'pollution' });
     add('tax', h, w, m.tax, m.tax > 0 ? { icon: '₡', text: 'High taxes', fix: 'Lower them in the budget.', panel: 'budget' } : { icon: '₡', text: 'Low taxes', fix: '', panel: 'budget' }, false);
-    add('jobless', h, w, m.jobless, { icon: '👷', text: 'People out of work', fix: 'Build workplaces, not houses.', panel: 'economy' }, false);
+    add('jobless', h, w, m.jobless, { icon: '👷', text: 'People out of work', fix: 'Build workplaces, not houses.', overlay: 'work', panel: 'jobs' }, false);
     add('war', h, w, m.war, { icon: '⚔', text: 'Tired of war', fix: 'It fades in peace.' }, false);
     add('smog', h, w, m.smog, { icon: '🌫', text: 'Smog from oil power', fix: 'Cleaner power: hydro, or wind backed by storage.', panel: 'policy' }, false);
     add('shock', h, w, m.shock, { icon: '☢', text: 'Shaken by the nuclear accident', fix: 'It passes with time.' }, false);

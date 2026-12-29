@@ -162,6 +162,11 @@ original **Twin Shores** skirmish.
   it ("Quarry → Cement Works → Oil Well"), and the Advisor and Next steps buttons build the first
   step you can take now. Right click a deposit, shore, farmland or forest on your land (on a phone,
   tap it) for the buildings that belong there; ordinary land offers nothing.
+- **Every figure in the top bar opens its own page** (₡ 👥 👷 😊 ⚡ 🔬 📅, and each good): first the answer
+  (red too little, green fine, blue too much) with one button for each thing to do about it, then curves of the
+  last 2 or 10 years with the gap filled in red or blue (made and needed, stock in store and elsewhere, workers
+  and jobs, power, money), then who makes and uses it, and a map that shows it (👷 Jobs and 📦 Goods are maps
+  too). A Warehouse is suggested when your stores are full. The curves are saved with the game.
 - **Information**: click anything to see what it needs and why it isn't working; ❗ pins mark buildings that have
   stopped (red) or can't keep up, with goods piling up (amber), and the guide card lists them with the fix;
   a strip shows your stocks with a red ▼ less made than needed (hungry homes count), a green ● in balance or a blue ▲ made faster than used, and warns when one runs out within 5 years; 😊 opens what makes people unhappy, cause by cause, with the overlay that shows each and what helps; worn roads are

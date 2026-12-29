@@ -138,6 +138,9 @@ export class Minimap {
     this.pings.push({ x, y, t: performance.now() });
   }
 
+  /** Buildings the player is looking for (true: the one being looked at). */
+  found: ReadonlyMap<number, boolean> = new Map();
+
   draw(now: number): void {
     if (now - this.lastDraw < 100) return; // 10 fps is plenty
     this.lastDraw = now;
@@ -189,6 +192,18 @@ export class Minimap {
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.stroke();
+    }
+
+    // The ones being looked for: ringed, or only brighter when there are many.
+    for (const [id, current] of this.found) {
+      const b = this.world.getBuilding(id);
+      if (!b) continue;
+      const [px, py] = this.project(b.x, b.y);
+      ctx.beginPath();
+      ctx.arc(px, py, this.found.size > 40 ? 1.5 : current ? 6 : 4, 0, Math.PI * 2);
+      ctx.lineWidth = current ? 2.5 : 1.5;
+      ctx.strokeStyle = '#ffe14a';
       ctx.stroke();
     }
 

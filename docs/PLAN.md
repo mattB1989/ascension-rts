@@ -109,6 +109,9 @@ bottom sheets for info, pause in one tap. Desktop gets hotkeys on top.
 curves (`src/ui/curves.ts`), details, map. The curves come from `src/sim/city/trends.ts`: a point every 5 game
 seconds for ten years, for the player only; nothing in the simulation reads it, so balance is unchanged.
 
+**Finding buildings.** `src/ui/finder.ts` says which buildings belong to a good, a map, a piece of land or another
+building; `src/render/findPins.ts` frames and names the player's own ones. Above 40 only the frames are drawn.
+
 ---
 
 ## 4. AI

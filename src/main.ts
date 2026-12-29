@@ -159,6 +159,10 @@ function start(world: World, uiRoot: HTMLElement, params: URLSearchParams, recor
     hud.onMarks = (m) => renderer.marks.set(m);
     hud.onPins = (kinds) => renderer.pins?.show(kinds);
     hud.onProblems = (list) => renderer.problems?.show(list);
+    hud.onFound = (list) => {
+      renderer.found?.show(list);
+      minimap.found = new Map(list.map((f) => [f.building, f.current]));
+    };
     hud.sound = sound;
     let dayNight = true;
     try {

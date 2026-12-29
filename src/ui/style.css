@@ -1586,3 +1586,10 @@ button.eco-card:hover { background: #243140; }
 .link { padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.3); text-underline-offset: 3px; }
 .link:hover { text-decoration-color: currentColor; }
 .eco-link[data-action] { cursor: pointer; }
+
+/* Finding your buildings on the map. */
+.find-bar { position: absolute; top: calc(16px + var(--bar) + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 16px); padding: 5px 10px; background: rgba(16, 21, 28, 0.96); border: 1px solid #ffe14a; border-radius: 12px; font-size: 13px; white-space: nowrap; pointer-events: auto; }
+.find-bar.hidden { display: none; }
+.find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0; font-size: 12px; }
+.overlay-bar .find-row { justify-content: center; }
+.find-bar .mini, .find-row .mini { flex: none; width: auto; white-space: nowrap; padding: 2px 8px; }

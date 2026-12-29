@@ -27,8 +27,9 @@ export interface EcoNode {
   /** What is wrong, in a few words, and what to do about it. */
   note: string;
   fix: string;
-  /** Where to look on the map. */
+  /** Where to look on the map, and the kinds of building the card stands for. */
   at?: { x: number; y: number };
+  types?: string[];
   /** Building to order, for a missing link. */
   build?: string;
   x: number;
@@ -152,7 +153,7 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
   for (const [id, list] of groups) {
     const done = list.filter((b) => b.complete);
     const d = list[0]!.def;
-    const node = add({ id, sector: sectorOf(d), icon: id === 'power' ? '⚡' : '🏭', title: id === 'power' ? 'Power' : d.name, at: { x: list[0]!.x, y: list[0]!.y } });
+    const node = add({ id, sector: sectorOf(d), icon: id === 'power' ? '⚡' : '🏭', title: id === 'power' ? 'Power' : d.name, at: { x: list[0]!.x, y: list[0]!.y }, types: [...new Set(list.map((b) => b.type))] });
     if (done.length > 1) node.title += ` ×${done.length}`;
     if (list.length > done.length) node.lines.push(`🚧 ${list.length - done.length} being built`);
     if (id === 'power') {
@@ -191,7 +192,7 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
       const l = h.city!.level + (level === 'next' ? 1 : 0);
       return houseLevelAge(l) <= pc.age && ((HOUSE_LEVELS[l]?.needs ?? []) as readonly string[]).includes(kind) && !h.city!.needs[kind as HouseNeed];
     }).length;
-  const homes = add({ id: 'homes', sector: 'people', icon: '👥', title: 'Homes', at: houses[0] });
+  const homes = add({ id: 'homes', sector: 'people', icon: '👥', title: 'Homes', at: houses[0], types: ['house'] });
   homes.lines.push(`${sumTiers(pc.population)} people, ${cap.places} places`, `${sumTiers(pc.employed)} at work, ${Math.max(0, sumTiers(pc.workforce) - sumTiers(pc.employed))} without`, `${Math.round(pc.happiness * 100)}% happy`);
   /** Houses that lack something to keep their level (hurt), or to reach the next. */
   const wants = new Map<string, number>();

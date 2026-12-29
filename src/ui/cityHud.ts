@@ -43,6 +43,8 @@ import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, s
 import { firstStreet, guide, type Guide, type GuideAct } from './guide.ts';
 import { capacity } from './population.ts';
 import { MoodAverage, moodCauses, type Mood } from './mood.ts';
+import { countOf, landTypes, overlayTypes, owned, relatedTypes } from './finder.ts';
+import type { FoundBuilding } from '../render/findPins.ts';
 import { depotWork, recentRoadWear } from './roadWear.ts';
 import { CARD, economyGraph } from './economyGraph.ts';
 import { goodPage, jobsAnswer, moneyAnswer, peopleAnswer, powerAnswer, powerSources, runningBalance, storageAnswer, storesOf, understaffed, type Answer, type GoodUse } from './answers.ts';
@@ -179,6 +181,14 @@ export class CityHud {
   onPins: (kinds: ReadonlySet<number> | null) => void = () => {};
   /** Mark buildings that are stuck on the map. Set by main: renderer.problems.show. */
   onProblems: (list: readonly Bottleneck[]) => void = () => {};
+  /** Mark the buildings being looked for, on the map and the minimap. Set by main. */
+  onFound: (list: readonly FoundBuilding[]) => void = () => {};
+  /** Buildings the player asked to see: their types, the one being looked at, and the page to go back to. */
+  private find: { types: string[]; at: number; back: string } | null = null;
+  private readonly findBar = el('div', 'find-bar hidden');
+  private lastFind = '';
+  private lastFindBar = '';
+  private lastOverlayBar = '';
   private readonly watch = new BottleneckWatch();
   private problems: Bottleneck[] = [];
   private problemsAt = -1;
@@ -254,11 +264,11 @@ export class CityHud {
     this.panel = el('div', 'city-panel hidden');
     this.overlayBar = el('div', 'overlay-bar hidden');
 
-    root.append(top, this.overlayBar, this.toastsEl, bottom, this.panel, this.readout);
+    root.append(top, this.overlayBar, this.findBar, this.toastsEl, bottom, this.panel, this.readout);
     this.renderOverlayBar();
 
     // Clicks inside re-rendered areas use data-action attributes.
-    for (const area of [this.info, this.palette, this.panel, this.overlayBar]) {
+    for (const area of [this.info, this.palette, this.panel, this.overlayBar, this.findBar]) {
       area.addEventListener('pointerdown', (e) => e.stopPropagation());
       area.addEventListener('click', (e) => {
         const t = (e.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
@@ -337,6 +347,11 @@ export class CityHud {
   }
 
   private onKey(e: KeyboardEvent): boolean {
+    if (e.key === 'Escape' && this.find && !this.input.placing) {
+      this.action('find-stop', '');
+      this.selection.clear();
+      return true;
+    }
     if (e.key === 'Escape' && this.wanted && !this.input.placing) {
       this.wanted = null;
       this.lastInfo = '';
@@ -433,6 +448,9 @@ export class CityHud {
         this.selection.clear();
         this.wanted = null;
         this.input.startPlacement(arg as PlaceType);
+        // The ones you have already are marked while you choose a place.
+        this.find = null;
+        this.updateFind();
         this.lastInfo = '';
         break;
       }
@@ -633,11 +651,127 @@ export class CityHud {
         this.lastPanel = '';
         break;
       case 'goto': {
+        // One of your buildings: mark it, and the others like it.
         const [x, y] = arg.split(',').map(Number);
-        this.input.lookAt(x!, y!);
+        const b = this.buildingAt(x!, y!);
+        if (b) this.lookFor([b.type], b.id);
+        else this.input.lookAt(x!, y!);
         break;
       }
+      case 'find': {
+        const [types, at] = arg.split('@');
+        const [x, y] = (at ?? '').split(',').map(Number);
+        this.lookFor(types!.split('+'), at ? this.buildingAt(x!, y!)?.id : undefined);
+        break;
+      }
+      case 'find-step': {
+        if (!this.find) break;
+        const list = owned(this.world, this.game.humanPlayer, this.find.types);
+        const i = list.findIndex((b) => b.id === this.find!.at);
+        const next = list[(Math.max(0, i) + Number(arg) + list.length) % list.length];
+        if (next) this.lookFor(this.find.types, next.id);
+        break;
+      }
+      case 'find-back': {
+        const back = this.find?.back;
+        this.action('find-stop', '');
+        if (back) this.togglePanel(back);
+        break;
+      }
+      case 'find-stop':
+        this.find = null;
+        this.updateFind();
+        break;
     }
+  }
+
+  private buildingAt(x: number, y: number): Building | undefined {
+    const b = this.world.getBuilding(this.world.occupancy[Math.floor(y) * this.world.map.width + Math.floor(x)] ?? 0);
+    return b?.city && b.owner === this.game.humanPlayer ? b : undefined;
+  }
+
+  /** Go to one of these buildings and mark them all. Asked again: the next one. */
+  private lookFor(types: string[], id?: number): void {
+    const list = owned(this.world, this.game.humanPlayer, types);
+    if (!list.length) {
+      this.toast('You have none of these yet');
+      return;
+    }
+    const same = this.find?.types.join() === types.join();
+    let to = list.find((b) => b.id === id);
+    if (!to && same) to = list[(list.findIndex((b) => b.id === this.find!.at) + 1) % list.length];
+    if (!to) {
+      const v = this.input.viewCentre;
+      to = list.reduce((a, b) => (Math.hypot(b.x - v.x, b.y - v.y) < Math.hypot(a.x - v.x, a.y - v.y) ? b : a));
+    }
+    // The economy chart fills the screen, and so does any page on a small one: step aside, with a way back.
+    let back = this.find?.back ?? '';
+    if (this.panelKind) {
+      back = '';
+      if (this.panelKind === 'economy' || window.innerWidth < 900) {
+        back = this.panelKind === 'good' ? `good:${this.good}` : this.panelKind;
+        this.action('close', '');
+      }
+    }
+    this.find = { types, at: to.id, back };
+    this.input.lookAt(to.x, to.y);
+    if (!this.input.placing) this.selection.set([to.id]);
+    this.updateFind();
+  }
+
+  /** Mark what the player looks for or, while placing a building, the ones like it. */
+  private updateFind(): void {
+    const placing = this.input.placing?.type;
+    const types = this.find?.types ?? (placing && !TOOL_INFO[placing] ? [placing] : []);
+    const list = types.length ? owned(this.world, this.game.humanPlayer, types) : [];
+    if (this.find && !list.length) this.find = null;
+    const at = this.find?.at ?? 0;
+    const stuck = new Set(this.problems.map((p) => p.building));
+    const sameName = new Map<string, number>();
+    const found = list.map((b): FoundBuilding => {
+      const n = (sameName.get(b.type) ?? 0) + 1;
+      sameName.set(b.type, n);
+      // A whole town of name tags would hide the town: frames say enough.
+      const label = list.length <= 40 || b.id === at ? `${b.def.name} ${n}${b.complete ? '' : ' 🚧'}` : '';
+      return { building: b.id, label, current: b.id === at, raised: stuck.has(b.id) };
+    });
+    const key = found.map((f) => `${f.building}${f.label}${f.current}${f.raised}`).join('|');
+    if (key !== this.lastFind) {
+      this.lastFind = key;
+      this.onFound(found);
+    }
+    const i = list.findIndex((b) => b.id === at);
+    const now = list[i];
+    const html = this.find
+      ? `<b>📍 ${esc(now ? now.def.name : countOf(list.length, list[0]!.def.name))}</b><span>${now ? i + 1 : '–'} of ${list.length}</span>${list.length > 1 ? '<button class="mini" data-action="find-step" data-arg="-1" title="The one before">◀</button><button class="mini" data-action="find-step" data-arg="1" title="The next one">▶</button>' : ''}${this.find.back ? '<button class="mini" data-action="find-back">↩ Back</button>' : ''}<button class="mini" data-action="find-stop" title="Stop marking them (Esc)">✕</button>`
+      : '';
+    if (html !== this.lastFindBar) {
+      this.lastFindBar = html;
+      this.findBar.innerHTML = html;
+      this.findBar.classList.toggle('hidden', !html);
+    }
+    if (!html) return;
+    // Below the maps bar, and beside an open page.
+    const maps = this.overlayBar.getBoundingClientRect();
+    this.findBar.style.top = maps.height ? `${maps.bottom + 6}px` : '';
+    const page = this.panelKind && window.innerWidth >= 900 ? this.panel.offsetWidth : 0;
+    // On a phone held upright the buttons run down the right edge.
+    const side = window.innerWidth <= 700 && window.innerHeight > window.innerWidth ? 48 : 0;
+    this.findBar.style.left = `${(window.innerWidth - page - side) / 2}px`;
+  }
+
+  /** Buttons that find your buildings of these types on the map, one for each type you have. */
+  private findButtons(types: readonly string[], most = 8): string {
+    const count = new Map<string, number>();
+    for (const b of owned(this.world, this.game.humanPlayer, types)) count.set(b.type, (count.get(b.type) ?? 0) + 1);
+    return types.filter((t) => count.has(t)).slice(0, most).map((t) => `<button class="mini ${this.find?.types.join() === t ? 'on' : ''}" data-action="find" data-arg="${t}" title="Show on the map; click again for the next one">📍 ${esc(countOf(count.get(t)!, buildName(t)))}</button>`).join('');
+  }
+
+  /** The others like this building, who supplies it and who uses what it makes. */
+  private relatedHtml(type: string): string {
+    const like = this.findButtons([type]);
+    const linked = this.findButtons(relatedTypes(type), 6);
+    return like || linked ? `<div class="find-row">${like}${linked ? `<span class="muted">Works with</span>${linked}` : ''}</div>` : '';
   }
 
   toast(text: string): void {
@@ -723,7 +857,12 @@ export class CityHud {
   private renderOverlayBar(): void {
     const active = this.overlay;
     const info = OVERLAYS.find((o) => o.id === (active ?? this.shownOverlay));
-    this.overlayBar.innerHTML = `<div class="ov-btns">${OVERLAYS.map((o) => `<button class="ov ${o.id === active ? 'on' : ''}" data-action="overlay" data-arg="${o.id}" title="${o.name}">${o.icon}<span>${o.name}</span></button>`).join('')}</div>${info ? `<div class="ov-legend">${info.id === 'goods' ? `<b>${GOODS[this.good].icon} ${GOODS[this.good].name}.</b> ` : ''}${info.legend}</div>` : ''}`;
+    const shown = active ?? this.shownOverlay;
+    const find = shown ? this.findButtons(overlayTypes(this.world, this.game.humanPlayer, shown, this.good)) : '';
+    const html = `<div class="ov-btns">${OVERLAYS.map((o) => `<button class="ov ${o.id === active ? 'on' : ''}" data-action="overlay" data-arg="${o.id}" title="${o.name}">${o.icon}<span>${o.name}</span></button>`).join('')}</div>${info ? `<div class="ov-legend">${info.id === 'goods' ? `<b>${GOODS[this.good].icon} ${GOODS[this.good].name}.</b> ` : ''}${info.legend}</div>` : ''}${find ? `<div class="find-row">${find}</div>` : ''}`;
+    if (html === this.lastOverlayBar) return;
+    this.lastOverlayBar = html;
+    this.overlayBar.innerHTML = html;
   }
 
   /**
@@ -822,6 +961,9 @@ export class CityHud {
     this.renderInfo();
     this.renderPanel();
     this.renderPaletteState();
+    // The buildings it lists come and go.
+    if (!this.overlayBar.classList.contains('hidden')) this.renderOverlayBar();
+    this.updateFind();
   }
 
   private arrow(f: Flow): string {
@@ -1074,7 +1216,7 @@ export class CityHud {
       return `<g class="eco-link ${l.state} ${l.rate > 0 ? '' : 'thin'}"${l.good ? ` data-action="panel" data-arg="good:${l.good}"` : ''}><title>${esc(l.text)}</title><path d="${d}" stroke-width="${w.toFixed(1)}"/><path class="hit" d="${d}"/></g>`;
     }).join('');
     const cards = g.nodes.map((n) => {
-      const act = n.build ? `data-action="build" data-arg="${n.build}"` : n.at ? `data-action="goto" data-arg="${n.at.x},${n.at.y}"` : '';
+      const act = n.build ? `data-action="build" data-arg="${n.build}"` : n.at ? `data-action="${n.types ? 'find' : 'goto'}" data-arg="${n.types ? `${n.types.join('+')}@` : ''}${n.at.x},${n.at.y}"` : '';
       const mark = n.health === 'stopped' ? '⛔ ' : n.health === 'slow' ? '⚠ ' : '';
       return `<${act ? 'button' : 'div'} class="eco-card ${n.health}" ${act} title="${esc([n.title, n.note, n.fix].filter(Boolean).join('. '))}" style="left:${n.x}px;top:${n.y.toFixed(0)}px;width:${CARD}px;height:${n.h}px"><b>${n.icon} ${esc(n.title)}</b>${n.lines.map((t) => `<span>${esc(t).replace('▲', '<i class="up">▲</i>').replace('▼', '<i class="down">▼</i>').replace('●', '<i class="fit">●</i>')}</span>`).join('')}${n.note ? `<em>${mark}${esc(n.note)}</em>` : ''}</${act ? 'button' : 'div'}>`;
     }).join('');
@@ -1228,7 +1370,7 @@ export class CityHud {
   private goodHtml(): string {
     const g = this.good;
     const p = goodPage(this.world, this.game.humanPlayer, g);
-    const list = (title: string, rows: GoodUse[], none: string) => `<h4>${title}</h4>${rows.map((r) => `<div class="use-row"><b>${r.count} ${esc(r.name)}${r.count > 1 && !r.name.endsWith('s') ? 's' : ''}</b><span class="${r.trouble ? 'warn' : 'muted'}">${esc(r.trouble || 'working')}</span>${r.at ? `<button class="mini" data-action="goto" data-arg="${r.at.x},${r.at.y}">Show</button>` : ''}</div>`).join('') || `<p class="muted">${none}</p>`}`;
+    const list = (title: string, rows: GoodUse[], none: string) => `<h4>${title}</h4>${rows.map((r) => `<div class="use-row"><b>${esc(countOf(r.count, r.name))}</b><span class="${r.trouble ? 'warn' : 'muted'}">${esc(r.trouble || 'working')}</span>${r.at ? `<button class="mini" data-action="goto" data-arg="${r.at.x},${r.at.y}">Show</button>` : ''}</div>`).join('') || `<p class="muted">${none}</p>`}`;
     const val = (k: 0 | 1 | 2 | 3) => (t: TrendPoint) => t.goods[g]?.[k] ?? 0;
     return `<h3>${GOODS[g].icon} ${esc(GOODS[g].name)}</h3>
       ${this.answerHtml(p, `${this.mapButton('goods', 'Who makes and uses it')}<button class="mini" data-action="panel" data-arg="goods">📦 All goods</button><button class="mini" data-action="panel" data-arg="economy">📊 Economy</button>`)}
@@ -1251,7 +1393,7 @@ export class CityHud {
     const w = this.world;
     const me = this.game.humanPlayer;
     const pc = w.city!.players[me]!;
-    const rows = understaffed(w, me).slice(0, 6).map((r) => `<div class="use-row"><b>${r.count} ${esc(r.name)}</b><span class="warn">${r.workers} of ${r.jobs} workers</span><button class="mini" data-action="goto" data-arg="${r.at.x},${r.at.y}">Show</button></div>`).join('');
+    const rows = understaffed(w, me).slice(0, 6).map((r) => `<div class="use-row"><b>${esc(countOf(r.count, r.name))}</b><span class="warn">${r.workers} of ${r.jobs} workers</span><button class="mini" data-action="goto" data-arg="${r.at.x},${r.at.y}">Show</button></div>`).join('');
     return `<h3>👷 Jobs</h3>${this.answerHtml(jobsAnswer(w, me), this.mapButton('work', 'Where workers are missing'))}
       ${this.curves('jobs', [{ gap: true, atLeast: 10, curves: [['Workers', LINE.have, (p) => p.workforce], ['Jobs', LINE.want, (p) => p.jobs]] }])}
       <p class="muted">Blue: more workers than jobs. Red: more jobs than workers.</p>
@@ -1357,7 +1499,7 @@ export class CityHud {
       : type === 'road' || type === 'rail' || type === 'maglev' || type === 'pipe' || type === 'bulldoze' || type === 'house' ? 'Drag to draw. Right click or Esc to stop.' : 'Click to place (Shift: keep placing). Right click or Esc to cancel.';
     const btns = `${touch ? `<button class="cmd primary ${problem ? 'disabled' : ''}" data-action="confirm">✓ Build</button>` : ''}<button class="cmd" data-action="cancel">✕ ${touch ? 'Cancel' : 'Stop'}</button>`;
     return `<div class="card-head"><div class="card-title">${esc(name)}</div><div class="card-status">${esc(info)}</div></div>
-      <div class="info-text">${esc(text)}</div>${extra}${this.siteKeyHtml(type)}${this.reachHtml()}
+      <div class="info-text">${esc(text)}</div>${extra}${def ? this.relatedHtml(type) : ''}${this.siteKeyHtml(type)}${this.reachHtml()}
       ${problem ? `<div class="info-problem">${esc(problem)}</div>` : ''}
       <div class="card-hint">${hint}</div><div class="info-actions">${btns}</div>`;
   }
@@ -1422,7 +1564,7 @@ export class CityHud {
     if (!own) title = `${this.world.players[b.owner]?.name ?? 'Foreign'} · ${title}`;
     const head = `<div class="card-head"><div class="card-title">${esc(title)}</div><div class="card-status ${status && status !== '' ? 'warn' : ''}">${esc(status || (b.complete ? 'Working' : ''))}</div></div>`;
     const actions = own && b.type !== 'town_hall' ? `<div class="info-actions"><button class="cmd danger" data-action="demolish" data-arg="${b.id}">🗑 Demolish</button></div>` : '';
-    return head + rows.join('') + actions;
+    return head + rows.join('') + (own ? this.relatedHtml(b.type) : '') + actions;
   }
 
   private recruitHtml(b: Building): string {
@@ -1471,6 +1613,8 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
       lines.push(`<div class="muted">${offers.join(' · ')}</div>`);
       if (owner === -1) lines.push(`<div class="muted">Build a Regional Office here (connected by road) to claim it.</div>`);
     }
+    const users = this.findButtons(landTypes(this.world, i));
+    if (users) lines.push(`<div class="find-row"><span class="muted">Yours that live off this</span>${users}</div>`);
     if (this.input.touchDevice) {
       // No right click on a touch screen: the same choices as buttons.
       const choices = landChoices(this.world, this.game.humanPlayer, x, y);
@@ -1591,7 +1735,7 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
     const ladder = AGE_NAMES.map((n, i) => `<span class="age-step ${i < pc.age ? 'done' : i === pc.age ? 'now' : ''}">${esc(n.replace(' Age', ''))}</span>`).join('<span class="age-arrow">›</span>');
     const research = `🔬 ${Math.floor(pc.research)} research · ${labs.length ? `${rate.toFixed(1)}/s from ${labs.length} institute${labs.length > 1 ? 's' : ''}` : 'build a Research Institute (Services) to research'}`;
     const later = AGE_STEPS[pc.age + 1] && !next ? `<p class="muted">The ${esc(AGE_STEPS[pc.age + 1]!.name)} ${esc(AGE_STEPS[pc.age + 1]!.unlocks)}.</p>` : '';
-    return `<h3>Ages</h3><div class="age-ladder">${ladder}</div><p>${research}</p>
+    return `<h3>Ages</h3><div class="age-ladder">${ladder}</div><p>${research}</p>${labs.length ? `<div class="find-row">${this.findButtons([...new Set(labs.map((b) => b.type))])}</div>` : ''}
       ${next ? `<h3>Next: ${esc(next.name)}</h3><table class="age-req">${rows}</table>
       <p class="muted">Unlocks ${esc(next.unlocks)}.</p>
       <button class="btn ${next.ready ? 'primary' : 'disabled'} wide" data-action="advance">${next.ready ? `⬆ Enter the ${esc(next.name)}` : 'Not ready yet'}</button>` : later}

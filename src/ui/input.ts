@@ -491,6 +491,11 @@ export class InputController {
     this.renderer.rig.lookAt(x, y);
   }
 
+  /** Where the camera is looking. */
+  get viewCentre(): { x: number; y: number } {
+    return { x: this.renderer.rig.target.x, y: this.renderer.rig.target.y };
+  }
+
   goHome(): void {
     const s = this.game.world.map.starts[this.game.humanPlayer];
     if (s) this.renderer.rig.lookAt(s.x, s.y);

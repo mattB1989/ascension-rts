@@ -167,6 +167,10 @@ original **Twin Shores** skirmish.
   last 2 or 10 years with the gap filled in red or blue (made and needed, stock in store and elsewhere, workers
   and jobs, power, money), then who makes and uses it, and a map that shows it (👷 Jobs and 📦 Goods are maps
   too). A Warehouse is suggested when your stores are full. The curves are saved with the game.
+- **Where are my…?** While you place a building, the ones you already have are framed and named on the map and ringed
+  on the minimap. 📍 buttons do the same from a building's card (with the buildings it works with), from every map in 🗺,
+  from the 📊 chart's cards, the Show buttons and a click on forest, farmland or a deposit (who lives off it).
+  Click again, or ◀ ▶, for the next one; Esc stops.
 - **Information**: click anything to see what it needs and why it isn't working; ❗ pins mark buildings that have
   stopped (red) or can't keep up, with goods piling up (amber), and the guide card lists them with the fix;
   a strip shows your stocks with a red ▼ less made than needed (hungry homes count), a green ● in balance or a blue ▲ made faster than used, and warns when one runs out within 5 years; 😊 opens what makes people unhappy, cause by cause, with the overlay that shows each and what helps; worn roads are

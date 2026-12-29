@@ -2,7 +2,7 @@
 // every good, noted every few seconds. Kept in the game (and its saves) for people, not for AI nations.
 // Nothing in the simulation reads it.
 
-import { CONSUMPTION, HOUSE_LEVELS } from '../../data/city.ts';
+import { CONSUMPTION, HOUSE_LEVELS, houseLevelAge } from '../../data/city.ts';
 import { GOOD_IDS, sumTiers, YEAR_SECONDS, type GoodId } from '../../data/goods.ts';
 import type { World } from '../world.ts';
 import { houseCapacity } from './economy.ts';
@@ -40,13 +40,20 @@ export interface Trends {
   spent: number;
 }
 
-/** Units a minute your homes would buy: food for everyone, other goods where the house needs them to keep its level. */
+/**
+ * Units a minute your homes would buy: food for everyone, other goods where the house needs them to keep its level.
+ * Once you make a good, also what homes buy of it on the way up (as in `households`): that is what houses growing needs.
+ */
 export function homesWant(world: World, player: number, good: GoodId): number {
   if (!(good in CONSUMPTION)) return 0;
+  const pc = world.city!.players[player]!;
+  const sold = get(pc.made, good) > 0;
+  const needs = (level: number) => (HOUSE_LEVELS[level]?.needs ?? []) as readonly string[];
   let people = 0;
   for (const h of world.buildings) {
     if (h.owner !== player || h.type !== 'house' || !h.complete || !h.city) continue;
-    if (good === 'food' || (HOUSE_LEVELS[h.city.level]!.needs as readonly string[]).includes(good)) people += h.city.residents;
+    const l = h.city.level;
+    if (good === 'food' || needs(l).includes(good) || (sold && ((good === 'goods' && l >= 1) || (houseLevelAge(l + 1) <= pc.age && needs(l + 1).includes(good))))) people += h.city.residents;
   }
   return (people * CONSUMPTION[good as keyof typeof CONSUMPTION] * 60) / YEAR_SECONDS;
 }

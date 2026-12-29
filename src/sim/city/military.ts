@@ -94,6 +94,18 @@ function supplyPosts(world: World): Building[] {
   return world.buildings.filter((b) => b.complete && (b.type === 'town_hall' || b.type === 'regional_office' || b.type === 'supply_depot'));
 }
 
+/** The nearest of its own supply posts to a unit, and how far that is (null: it needs none, or has none). */
+export function nearestSupply(world: World, u: Unit): { x: number; y: number; d: number } | null {
+  if (!needsSupply(u)) return null;
+  let best: { x: number; y: number; d: number } | null = null;
+  for (const b of supplyPosts(world)) {
+    if (b.owner !== u.owner) continue;
+    const d = Math.sqrt((b.x - u.x) * (b.x - u.x) + (b.y - u.y) * (b.y - u.y));
+    if (!best || d < best.d) best = { x: b.x, y: b.y, d };
+  }
+  return best;
+}
+
 /** Whether a land unit is near its supply, at home, or wearing down out of supply. */
 function supplyOf(world: World, u: Unit, posts: readonly Building[]): 'near' | 'home' | 'cut' {
   const r2 = SUPPLY.radius * SUPPLY.radius;

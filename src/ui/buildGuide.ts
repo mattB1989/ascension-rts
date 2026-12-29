@@ -77,7 +77,7 @@ interface Entry {
   words: string;
 }
 
-const SERVES: Record<string, string> = { house: 'homes people', fishing_harbour: 'fish', logging_camp: 'wood timber', clinic: 'health', hospital: 'health', police_station: 'safety', school: 'education', university: 'education', road: 'street', rail: 'train tracks', rail_station: 'train', pipe: 'oil fuel', bulldoze: 'demolish remove' };
+const SERVES: Record<string, string> = { house: 'homes people technicians engineers scientists', fishing_harbour: 'fish', logging_camp: 'wood timber', clinic: 'health', hospital: 'health', police_station: 'safety', school: 'education', university: 'education', road: 'street', rail: 'train tracks', rail_station: 'train', pipe: 'oil fuel', bulldoze: 'demolish remove' };
 
 let index: Entry[] | null = null;
 

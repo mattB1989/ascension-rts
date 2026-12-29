@@ -18,8 +18,9 @@ import { moodCauses, type Mood } from './mood.ts';
 import type { OverlayKind } from './overlays.ts';
 import { settlers } from './population.ts';
 import { recentRoadWear } from './roadWear.ts';
+import { nextTier, skillPath } from './skills.ts';
 
-export type AdviceAction = { kind: 'build'; type: string } | { kind: 'trade'; good: GoodId; import: number; export: number } | { kind: 'heat'; overlay: OverlayKind; good?: GoodId } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number } | { kind: 'buildAt'; type: string; tx: number; ty: number };
+export type AdviceAction = { kind: 'build'; type: string } | { kind: 'trade'; good: GoodId; import: number; export: number } | { kind: 'heat'; overlay: OverlayKind; good?: GoodId } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number } | { kind: 'buildAt'; type: string; tx: number; ty: number } | { kind: 'connect'; building: number };
 
 export interface Advice {
   /** 3 urgent, 2 important, 1 a good idea. */
@@ -211,7 +212,20 @@ export function advise(world: World, me: number, mood: Mood = moodCauses(world, 
     const maker = MAKER[g];
     out.push({ severity: n >= 3 ? 2 : 1, icon: '🚧', text: `${n} building site${n > 1 ? 's' : ''} short of ${GOODS[g].name.toLowerCase()}`, why: maker ? `More ${GOODS[g].name.toLowerCase()}: another ${maker.replace('_', ' ')} (and what feeds it), or import it at the Trade Port.` : 'Import it at the Trade Port.', action: maker ? { kind: 'build', type: maker } : { kind: 'panel', panel: 'trade' }, label: maker ? `Build ${maker.replace('_', ' ')}` : 'Trade' });
   }
+  const roadless = mine.filter((b) => b.city && b.type !== 'town_hall' && b.city.access < 0);
+  if (roadless.length) {
+    const names = [...new Set(roadless.map((b) => b.def.name))];
+    out.push({ severity: 2, icon: '🛣', text: roadless.length > 1 ? `${roadless.length} buildings have no road` : `Your ${names[0]} has no road`, why: `${roadless.length > 1 ? `${names.join(', ')}: n` : 'N'}othing can reach them until a road runs along their edge.${roadless.length > 1 ? ' The button does one at a time.' : ''}`, action: { kind: 'connect', building: roadless[0]!.id }, label: '✨ Lay the road' });
+  }
   if (mine.some((b) => !b.complete && b.city?.status.startsWith('Cut off'))) out.push({ severity: 2, icon: '🛣', text: 'A building site is cut off from your roads', why: 'Connect its road to the Town Hall (or a warehouse) so trucks and crews can reach it.' });
+
+  // Skilled people: they come with better houses, not with a hiring button.
+  if (pc.age >= 1) {
+    const p = skillPath(world, me, nextTier(world, me));
+    if (!p.age && p.people < p.goal && p.first) {
+      out.push({ severity: 2, icon: '🎓', text: `${p.name}: ${p.people} of ${p.goal}`, why: `They live in ${p.home}s. ${p.first.coming ? `More ${p.first.need} is on its way.` : `What holds your houses back first is ${p.first.need}: ${p.first.have} of ${p.houses} have it.`}`, action: { kind: 'panel', panel: 'people' }, label: `How to get ${p.name.toLowerCase()}` });
+    }
+  }
 
   // The next age.
   const next = nextAge(world, me);

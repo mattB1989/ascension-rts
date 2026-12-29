@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createCity } from '../src/sim/city/index.ts';
 import { NavLayer } from '../src/sim/nav.ts';
 import { findPlacement } from '../src/sim/placement.ts';
 import { createMatch } from '../src/sim/scenario.ts';
@@ -160,4 +161,30 @@ test('explore: a scout buggy uncovers a large part of the map on its own', () =>
   const after = count();
   assert.ok(after > before * 3, `explored ${before} -> ${after} tiles`);
   assert.equal(scout.task?.kind, 'explore', 'still exploring');
+});
+
+test('explore in the economy game: troops turn back before their supplies run out, and any other order ends it', () => {
+  const world = createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations: 0 });
+  const p = world.players[0]!;
+  const hall = world.buildings[0]!;
+  const count = () => p.explored.reduce((s: number, v: number) => s + v, 0);
+  const before = count();
+  const u = world.spawnUnit('rifleman', 0, hall.x, hall.y + 5);
+  world.step([{ kind: 'explore', player: 0, units: [u.id] }]);
+  assert.ok(u.scouting);
+  // Without turning back it would be dead after 250 seconds out there.
+  let low = 1;
+  let wentHome = false;
+  for (let i = 0; i < 15 * 700 && u.scouting; i++) {
+    world.step();
+    low = Math.min(low, u.hp / u.maxHp);
+    if (u.task?.kind === 'explore' && u.task.home) wentHome = true;
+  }
+  assert.ok(world.getUnit(u.id), 'still alive');
+  assert.ok(low > 0.02 && low < 1, `lowest health ${low}`);
+  assert.ok(wentHome);
+  assert.ok(count() > before, `explored ${before} -> ${count()}`);
+  world.step([{ kind: 'explore', player: 0, units: [u.id] }]);
+  world.step([{ kind: 'stop', player: 0, units: [u.id] }]);
+  assert.ok(!u.scouting);
 });

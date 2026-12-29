@@ -767,10 +767,11 @@ function budget(world: World): void {
 function roadUpkeep(world: World, sec: number): void {
   const city = world.city!;
   if (sec % 10 === 0) {
-    for (let i = 0; i < city.road.length; i++) if (city.road[i]) city.condition[i] = Math.max(0, city.condition[i]! - ROAD.ageWear);
+    for (let i = 0; i < city.road.length; i++) if (city.road[i] && city.condition[i]! > ROAD.ageFloor) city.condition[i] = Math.max(ROAD.ageFloor, city.condition[i]! - ROAD.ageWear);
   }
   for (const d of world.buildings) {
     if (d.type !== 'maintenance_depot' || !d.complete || !d.city) continue;
+    if ((sec + d.id) % ROAD.depotEvery) continue;
     const c = d.city;
     const staff = c.workers / (d.def.econ!.jobs?.count ?? 1);
     if (c.access < 0 || staff <= 0) {
@@ -783,10 +784,10 @@ function roadUpkeep(world: World, sec: number): void {
       return false;
     });
     tiles.sort((a, b) => city.condition[a]! - city.condition[b]! || a - b);
-    let budget = ROAD.repair * staff;
+    let budget = ROAD.repair * ROAD.depotEvery * staff;
     for (const t of tiles) {
       if (budget <= 0) break;
-      const fix = Math.min(budget, 1 - city.condition[t]!, 0.08);
+      const fix = Math.min(budget, 1 - city.condition[t]!, 0.08 * ROAD.depotEvery);
       city.condition[t] = city.condition[t]! + fix;
       budget -= fix;
     }

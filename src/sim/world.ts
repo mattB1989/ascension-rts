@@ -394,6 +394,8 @@ export class World {
   }
 
   private apply(c: Command): void {
+    // Any other order ends exploring.
+    if ('units' in c && c.kind !== 'explore') for (const u of this.ownedUnits(c.player, c.units)) if (u.scouting) u.scouting = false;
     switch (c.kind) {
       case 'road':
       case 'rail':

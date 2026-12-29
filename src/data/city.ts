@@ -28,7 +28,7 @@ export const CITY_BUILDINGS = {
     ...common, id: 'maintenance_depot', name: 'Maintenance Depot', category: 'logistics', requires: [], buildTime: 20, hp: 1000, size: [3, 2],
     placement: 'land', vision: 5,
     econ: { credits: 700, materials: { lumber: 10, concrete: 20 }, upkeep: 90, jobs: { tier: 0, count: 6 } },
-    description: 'Road crews repair worn roads within 30 road tiles, worst first. Worn roads slow every truck down.',
+    description: 'Road crews repair worn roads within 90 road tiles, worst first. Worn roads slow every truck down. Quiet roads only fade a little: it is traffic that breaks them up.',
   },
   construction_office: {
     ...common, id: 'construction_office', name: 'Construction Office', category: 'logistics', requires: [], buildTime: 25, hp: 1200, size: [3, 3],
@@ -447,11 +447,15 @@ export const ROAD = {
   /** Condition lost per truck driving onto a tile, and per tile every 10 seconds of age. */
   truckWear: 0.002,
   ageWear: 0.004,
+  /** Age alone takes a road no lower than this; only traffic wears it further. */
+  ageFloor: 0.7,
   /** Speed on a ruined road, as a share of full speed. */
   worstSpeed: 0.45,
   /** Repair per second a fully staffed depot spreads over its worst roads, and its reach. */
   repair: 0.35,
-  depotRadius: 30,
+  depotRadius: 90,
+  /** Seconds between a depot's rounds. */
+  depotEvery: 4,
 } as const;
 /** How far the smoke of industry bothers houses, in tiles (less the farther away). */
 export const POLLUTION_RADIUS = 10;

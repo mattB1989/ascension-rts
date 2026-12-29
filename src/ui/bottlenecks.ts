@@ -10,6 +10,7 @@ import { get } from '../sim/city/state.ts';
 import type { Building } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { unlockProblem } from '../sim/city/unlocks.ts';
+import { manyOf } from './finder.ts';
 import { buildName, landSuits } from './buildGuide.ts';
 import { flow, flows, imported, RUNNING_OUT, yearsText, type Flow } from './flows.ts';
 
@@ -170,7 +171,7 @@ export function supplyOf(world: World, me: number, f: Flow): Supply {
 
 /** "about 3 more Food Plants", "another Farm", "a Sawmill". */
 export function moreText(s: Supply): string {
-  return s.more > 1 ? `about ${s.more} more ${s.def!.name}s` : s.makers.some((b) => b.def === s.def) ? `another ${s.def!.name}` : a(s.def!.id);
+  return s.more > 1 ? `about ${s.more} more ${manyOf(s.def!.name)}` : s.makers.some((b) => b.def === s.def) ? `another ${s.def!.name}` : a(s.def!.id);
 }
 
 /** Goods used faster than they are made, and soon gone: marked on what uses them. */
@@ -182,7 +183,7 @@ function shortages(world: World, me: number, mine: Building[]): Map<Building, Fo
     const users = mine.filter((b) => b.complete && (turnsInto(b.def, g) || (b.def.econ?.service?.kind === 'market' && (g === 'food' || g === 'goods' || g === 'electronics' || g === 'pharma'))));
     const s = supplyOf(world, me, f);
     let fix = 'Import it (🚢).';
-    if (s.coming) fix = `More is coming: a ${s.coming.def.name} is being built.`;
+    if (s.coming) fix = `More is coming: ${/^[AEIO]/.test(s.coming.def.name) ? 'an' : 'a'} ${s.coming.def.name} is being built.`;
     else if (s.held) fix = `What you have could make ${Math.round(s.held)} a minute but makes ${Math.round(f.made)}: look for what holds up your ${s.makers[0]!.def.name}.`;
     else if (s.def) fix = `${s.selling ? 'Stop exporting it (🚢). ' : ''}Build ${moreText(s)}${s.feeder ? `, and ${a(s.feeder.id)} to feed it` : ''}, or import it (🚢).`;
     const text = `${GOODS[g].name} running out: ${Math.floor(f.stock)} left, ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute (lasts ${yearsText(f.lasts)})`;

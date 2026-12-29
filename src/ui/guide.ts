@@ -4,10 +4,10 @@
 // is listed as such, so the guide always points at something you can act on.
 
 import { suggestRoad, suggestSites, suggestStreets } from '../ai/cityBot.ts';
-import { HOUSE_LEVELS, houseLevelAge, ROAD } from '../data/city.ts';
+import { AGE_STEPS, HOUSE_LEVELS, houseLevelAge, ROAD } from '../data/city.ts';
 import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
 import type { BuildingDef } from '../data/types.ts';
-import { GOODS, sumTiers, type GoodId } from '../data/goods.ts';
+import { GOODS, sumTiers, type GoodId, type Tier } from '../data/goods.ts';
 import { nextAge } from '../sim/city/ages.ts';
 import { buildPrice } from '../sim/city/place.ts';
 import { roadProblem } from '../sim/city/roads.ts';
@@ -19,6 +19,7 @@ import type { Building } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { buildName, firstStep, landSuits, powerChoice } from './buildGuide.ts';
 import { settlers } from './population.ts';
+import { KEEP, skillPath } from './skills.ts';
 
 /** What the guide's button does. */
 export type GuideAct =
@@ -38,6 +39,8 @@ export interface GuideNow {
   step?: string;
   why: string;
   act: GuideAct;
+  /** The kind of people it helps to get: the 👥 page shows the whole way. */
+  more?: string;
 }
 
 export interface Guide {
@@ -63,6 +66,8 @@ interface Step {
   act?: GuideAct;
   /** Takes time rather than an order: how far it has come. */
   wait?: string;
+  /** What brings it closer meanwhile. */
+  how?: () => GuideNow | null;
 }
 
 interface Chapter {
@@ -84,6 +89,23 @@ export function growthNeed(world: World, me: number): { need: string; houses: nu
   }
   const worst = Object.entries(lacking).sort((a, b) => b[1] - a[1])[0];
   return worst ? { need: worst[0], houses: worst[1] } : null;
+}
+
+/** The next thing to build for more engineers (or whoever): they live in houses that have all they need. */
+function growSkilled(world: World, me: number, tier: Tier): GuideNow | null {
+  const p = skillPath(world, me, tier);
+  const f = p.first;
+  if (p.age || !f?.act || f.coming) return null;
+  const name = GOODS[f.need as GoodId]?.name.toLowerCase() ?? f.need;
+  const lead = `${p.name} live in ${p.home}s, the houses that have everything they need. ${f.have} of your ${p.houses} houses have ${name} now. ${f.fix}`;
+  if (f.act.kind === 'panel') return { title: `Get ${name} to more houses`, why: lead, act: { kind: 'panel', panel: f.act.panel }, more: p.name };
+  if (f.act.kind === 'trade') return { title: f.act.import > 0 ? `For ${p.name.toLowerCase()}: import ${name}` : `Make room for ${name}: sell spare ${GOODS[f.act.good].name.toLowerCase()}`, why: lead, act: { kind: 'trade', good: f.act.good, import: f.act.import, export: f.act.export }, more: p.name };
+  if (f.act.kind !== 'build') return null;
+  // Locked: the first step on the way to it.
+  const step = firstStep(world, me, f.act.type);
+  const type = step ? step.build : f.act.type;
+  if (!type || world.buildings.some((b) => b.owner === me && b.type === type && !b.complete)) return null;
+  return { title: `For ${p.name.toLowerCase()}: build a ${buildName(type)}`.replace(/ a ([AEIO])/, ' an $1'), why: lead, act: { kind: 'build', type }, more: p.name };
 }
 
 /** The first street: along the road in front of the Town Hall, as far as the ground allows. */
@@ -168,7 +190,11 @@ function chapters(world: World, me: number): Chapter[] {
     }
     const fmt = (n: number) => Math.round(n).toLocaleString('en');
     for (const c of next.checks) {
-      steps.push({ title: `${c.label}: ${fmt(c.need)}`, why: '', done: c.ok, wait: `${c.label} ${fmt(c.have)} of ${fmt(c.need)}` });
+      const people = c.label.startsWith('👥');
+      const step: Step = { title: `${c.label}: ${fmt(c.need)}`, why: '', done: c.ok, wait: `${c.label} ${fmt(c.have)} of ${fmt(c.need)}`, how: people ? () => growSkilled(world, me, AGE_STEPS[next.age]!.tier as Tier) : undefined };
+      // Skilled people first: what comes after needs them as staff.
+      if (people && next.age > 1) steps.unshift(step);
+      else steps.push(step);
     }
     steps.push({ title: `Enter the ${next.name}`, why: `Everything is ready. It unlocks ${next.unlocks}.`, done: !next.ready, act: { kind: 'panel', panel: 'ages' } });
     list.push({ name: `Reach the ${next.name}`, steps });
@@ -185,9 +211,6 @@ function chapters(world: World, me: number): Chapter[] {
   }
   return list;
 }
-
-/** What the stock keeps back when the rest is sold. */
-const KEEP: Partial<Record<GoodId, number>> = { food: 150, lumber: 120, timber: 80, crops: 80, stone: 80, concrete: 150, ore: 80, steel: 100 };
 
 /**
  * A building material that `materials` still lacks and that we make none of, or too little (over two minutes' worth
@@ -232,9 +255,11 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
   const homes = mine.filter((b) => b.type === 'house').length;
   const coming = settlers(world, me);
 
-  const cut = unconnected(world, me);
-  if (cut) {
+  // Early on nothing works without it. A grown town has other things to do too: there it is one advice among others.
+  const cut = at < 3 ? unconnected(world, me) : undefined;
+  if (cut && !skipped.has(`road ${cut.id}`)) {
     now = {
+      step: `road ${cut.id}`,
       title: `Connect your ${cut.def.name} to the road`,
       why: 'No road runs along its edge, so builders, workers and trucks cannot reach it.',
       act: suggestRoad(world, me, cut) ? { kind: 'connect', building: cut.id } : { kind: 'build', type: 'road' },
@@ -272,7 +297,7 @@ export function guide(world: World, me: number, skipped: ReadonlySet<string> = n
   const order = (s: Step): GuideNow | null => {
     if (s.wait) {
       say(s.wait);
-      return null;
+      return s.how?.() ?? null;
     }
     if (!s.type) {
       if (s.act?.kind === 'houses' && homes >= 4) {

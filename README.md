@@ -43,8 +43,9 @@ original **Twin Shores** skirmish.
 - **Overseas trade (E4)**: a Trade Port on a coast that reaches the open sea; per good, import up
   to an amount and export everything above another; cargo ships sail in from the map edge; world
   prices drift. Ports only go where ships can reach. Without a port, the same rules trade
-  overland through the Town Hall, buying at 40% more and selling at 30% less. A Hydro Plant gives power on rivers without oil. Roads wear with traffic;
-  Maintenance Depots repair them.
+  overland through the Town Hall, buying at 40% more and selling at 30% less. A Hydro Plant gives power on rivers without oil. Roads wear with traffic (quiet ones only
+  fade a little); a Maintenance Depot repairs those within 90 road tiles. What you import goes to a warehouse when the
+  Town Hall is full.
 - **Railways (E4)**: drag track like roads (it crosses roads, and water on road bridges). Rail
   Stations on a line are warehouses with a train: it carries 60 units at a time to stations
   whose surroundings need them, while trucks bring each station what the others want. In the
@@ -170,7 +171,13 @@ original **Twin Shores** skirmish.
 - **Where are my…?** While you place a building, the ones you already have are framed and named on the map and ringed
   on the minimap. 📍 buttons do the same from a building's card (with the buildings it works with), from every map in 🗺,
   from the 📊 chart's cards, the Show buttons and a click on forest, farmland or a deposit (who lives off it).
-  Click again, or ◀ ▶, for the next one; Esc stops.
+  Click again, or ◀ ▶, for the next one; Esc stops. The 🗺 Land map also counts the free deposits on explored land
+  (iron ore, oil, stone, rare earths, uranium): click one to fly to the nearest, and again for the next.
+- **Advice** (🧭): everything worth doing now, most urgent first, each with a button; steps of the guide can be skipped.
+- **Skilled people**: 👥 shows how to get technicians, engineers and scientists: the house they live in, what it needs,
+  how many of your houses have each, and what to do about what is missing.
+- **🧭 Explore** on a unit's card: it uncovers the map by itself. Troops come home to mend before their supplies run
+  out, aircraft land to refuel, and both set out again until you give another order.
 - **Information**: click anything to see what it needs and why it isn't working; ❗ pins mark buildings that have
   stopped (red) or can't keep up, with goods piling up (amber), and the guide card lists them with the fix;
   a strip shows your stocks with a red ▼ less made than needed (hungry homes count), a green ● in balance or a blue ▲ made faster than used, and warns when one runs out within 5 years; 😊 opens what makes people unhappy, cause by cause, with the overlay that shows each and what helps; worn roads are

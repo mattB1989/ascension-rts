@@ -12,7 +12,7 @@ import { NavLayer } from '../nav.ts';
 import { DT } from '../time.ts';
 import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
-import { stockTotal } from './logistics.ts';
+import { storageSpace, stockTotal } from './logistics.ts';
 import { add, get, type Ship, type Stock } from './state.ts';
 import { tradeFactors } from './policies.ts';
 import { priceShock } from './events.ts';
@@ -158,10 +158,14 @@ function overlandTrade(world: World): void {
       }
       if (rule.import > 0) {
         const price = buyPrice(world, g, id) * OVERLAND.buy;
-        const space = (hall.def.econ!.storage ?? 0) - stockTotal(c.stock) - stockTotal(c.incoming);
-        const n = Math.floor(Math.min(OVERLAND.load, rule.import - get(pc.stockpile, g), space, Math.max(0, pc.credits) / price));
+        // A full Town Hall passes it on to the warehouse with the most room.
+        let to = hall;
+        if (storageSpace(hall) < OVERLAND.load) {
+          for (const b of world.buildings) if (b.owner === id && b.type === 'warehouse' && b.city && b.city.access >= 0 && storageSpace(b) > storageSpace(to)) to = b;
+        }
+        const n = Math.floor(Math.min(OVERLAND.load, rule.import - get(pc.stockpile, g), storageSpace(to), Math.max(0, pc.credits) / price));
         if (n > 0) {
-          add(c.stock, g, n);
+          add(to.city!.stock, g, n);
           add(pc.stockpile, g, n);
           pc.credits -= n * price;
           pc.year.imports += n * price;

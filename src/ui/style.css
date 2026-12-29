@@ -1593,3 +1593,14 @@ button.eco-card:hover { background: #243140; }
 .find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0; font-size: 12px; }
 .overlay-bar .find-row { justify-content: center; }
 .find-bar .mini, .find-row .mini { flex: none; width: auto; white-space: nowrap; padding: 2px 8px; }
+
+.skills td { vertical-align: top; }
+.skills td:first-child, .skills td:nth-child(2) { white-space: nowrap; }
+.skills .mini { width: auto; white-space: nowrap; padding: 2px 8px; }
+.skills i { font-style: normal; }
+.skills i.fit { color: #4caf7a; }
+.skills i.down { color: #ff7a66; }
+.skill-first td { background: rgba(255, 225, 74, 0.1); }
+.info-problem .mini { padding: 2px 8px; }
+.goods.skills { font-size: 13px; }
+.goods.skills td:last-child, .goods.skills th:last-child { text-align: left; padding-left: 12px; }

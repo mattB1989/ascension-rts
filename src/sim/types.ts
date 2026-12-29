@@ -26,7 +26,7 @@ export type UnitTask =
   /** Tanker: load oil at a rig's tank, carry it to a Shipyard, repeat. */
   | { kind: 'haul'; rig: number; phase: 'toRig' | 'loading' | 'toDropOff'; dropId: number }
   /** Wander towards unexplored ground until the map (reachable by this unit) is explored. */
-  | { kind: 'explore'; tried: number[] }
+  | { kind: 'explore'; tried: number[]; /** On its way home to mend. */ home?: boolean; /** Tile it is heading for. */ goal?: number }
   /** Infantry walk into a building and fight from inside it. */
   | { kind: 'garrison'; building: number };
 
@@ -74,6 +74,8 @@ export interface Unit {
   stun?: number;
   /** Seconds left under a parachute (0 when on the ground). */
   chute: number;
+  /** Economy game: told to explore. It carries on after refuelling, until given another order. */
+  scouting?: boolean;
   /** Aircraft that must land: fuel left (seconds of flight), parked state and home airfield. */
   fuel: number;
   parked: boolean;

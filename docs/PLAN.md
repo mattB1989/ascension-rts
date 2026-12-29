@@ -105,6 +105,15 @@ conquest victory, or endless sandbox.
 Mobile: build palette at the bottom, drag to draw roads/rail/walls (the M3 wall tool),
 bottom sheets for info, pause in one tap. Desktop gets hotkeys on top.
 
+**Advice, skills, exploring, roads.** The guide no longer stops at a building without a road (skippable early, an
+advice item later). `src/ui/skills.ts` works out what houses lack to hold the next kind of people, judged on the best
+few houses, since a house needs everything at once; checked by following only its advice on a stuck Digital Age
+save: 0 to 300+ engineers in 1–1.5 years. Exploring units (`src/sim/explore.ts`, `Unit.scouting`) turn back in time.
+Overland imports go to a warehouse when the Town Hall is full (before, a full hall silently stopped them). Roads:
+depot reach 30 → 90 road tiles (its crew could keep some 875 tiles but reached few) and age alone stops at 70%
+condition (`ROAD.ageFloor`), so quiet links no longer fall to ruin. These help every nation alike; the 48-game
+balance runs have not been repeated since.
+
 **Pages behind the top bar.** Each figure leads to a page of the same shape: answer and buttons (`src/ui/answers.ts`),
 curves (`src/ui/curves.ts`), details, map. The curves come from `src/sim/city/trends.ts`: a point every 5 game
 seconds for ten years, for the player only; nothing in the simulation reads it, so balance is unchanged.

@@ -18,7 +18,7 @@ const LAND_REACH = 1.9; // aircraft land when this close to their parking spot
 const DROP_REACH = 2.2; // cargo plane drops when this close to the target
 const CHUTE_TIME = 3; // seconds under a parachute
 const REFUEL_TIME = 10; // seconds to refuel from empty
-const FUEL_MARGIN = 6; // seconds of fuel kept in reserve for the trip home
+export const FUEL_MARGIN = 6; // seconds of fuel kept in reserve for the trip home
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
   return Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
@@ -59,7 +59,7 @@ export function airfieldLoad(world: World, b: Building): number {
 }
 
 /** Home airfield for an aircraft, re-homing it if its old one is gone or someone else's. */
-function homeFor(world: World, u: Unit): Building | null {
+export function homeFor(world: World, u: Unit): Building | null {
   const h = world.getBuilding(u.home);
   if (h && h.owner === u.owner && h.complete && h.def.dock) return h;
   let best: Building | null = null;
@@ -377,7 +377,8 @@ export function updateAir(world: World, u: Unit): void {
     const s = slotPosition(home, u.slot);
     const need = dist(u.x, u.y, s.x, s.y) / u.def.speed + FUEL_MARGIN;
     if (u.fuel <= need) {
-      world.emit({ kind: 'notify', player: u.owner, text: `${u.def.name} returning to refuel`, x: u.x, y: u.y });
+      // One that explores comes and goes by itself: no news.
+      if (!u.scouting) world.emit({ kind: 'notify', player: u.owner, text: `${u.def.name} returning to refuel`, x: u.x, y: u.y });
       orderReturn(world, [u]);
     }
   }

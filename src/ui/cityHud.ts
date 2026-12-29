@@ -42,6 +42,7 @@ import { setOverlay } from '../render/fog.ts';
 import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, siteOverlay, type OverlayKind, type OverlayMark, type OverlayResult } from './overlays.ts';
 import { firstStreet, guide, type Guide, type GuideAct } from './guide.ts';
 import { capacity } from './population.ts';
+import { CARD, economyGraph } from './economyGraph.ts';
 import { BottleneckWatch, type Bottleneck } from './bottlenecks.ts';
 import { flow, flows, RUNNING_OUT, yearsText, type Flow } from './flows.ts';
 import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
@@ -73,7 +74,7 @@ const TOOL_INFO: Record<string, { name: string; text: string }> = {
   bulldoze: { name: 'Bulldozer', text: 'Drag over roads and railways to remove them, or click a building to demolish it. No refunds; Ctrl+Z puts it back.' },
 };
 
-type PanelKind = 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help' | 'welcome';
+type PanelKind = 'economy' | 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help' | 'welcome';
 
 const fmt = (n: number) => (Math.abs(n) >= 10000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`);
 const sign = (n: number) => (n >= 0 ? `+${fmt(n)}` : `−${fmt(-n)}`);
@@ -182,6 +183,7 @@ export class CityHud {
     const right = el('div', 'top-actions');
     right.append(
       this.btn('🗺', 'Overlays: land, water, power, services, happiness, pollution', () => this.overlayBar.classList.toggle('hidden')),
+      this.btn('📊', 'Economy: how goods flow from raw materials to your people, and where they get stuck', () => this.togglePanel('economy')),
       this.btn('📦', 'Goods: stock, made and used', () => this.togglePanel('goods')),
       this.btn('🔬', 'Ages, research and ways to win', () => this.togglePanel('ages')),
       this.btn('🤝', 'Diplomacy: city-states, deals, unions', () => this.togglePanel('diplomacy')),
@@ -324,6 +326,8 @@ export class CityHud {
   private togglePanel(kind: PanelKind): void {
     this.panelKind = this.panelKind === kind ? null : kind;
     this.panel.classList.toggle('hidden', this.panelKind === null);
+    this.panel.classList.toggle('wide', this.panelKind === 'economy');
+    this.panel.scrollLeft = 0;
     this.lastPanel = '';
     this.renderPanel();
   }
@@ -942,16 +946,48 @@ export class CityHud {
   }
 
   /** The worst bottlenecks, one line for each kind of trouble. */
-  private problemsHtml(): string {
+  private problemsHtml(most = 3): string {
     if (!this.problems.length) return '';
     const kinds = new Map<string, Bottleneck[]>();
     for (const p of this.problems) kinds.set(p.text, [...(kinds.get(p.text) ?? []), p]);
-    const rows = [...kinds.values()].slice(0, 3).map((l) => {
+    const rows = [...kinds.values()].slice(0, most).map((l) => {
       const p = l[0]!;
       return `<div class="advice sev${p.stopped ? 3 : 2}"><div class="advice-head"><span>${p.icon}</span><b>${esc(p.text)}${l.length > 1 ? ` (${l.length})` : ''}</b><button class="mini" data-action="goto" data-arg="${p.x},${p.y}">Show</button></div><div class="muted">${esc(p.fix)}</div></div>`;
     });
     const more = kinds.size - rows.length;
     return `<div class="muted">❗ Bottlenecks</div>${rows.join('')}${more > 0 ? `<div class="muted">and ${more} more, marked on the map</div>` : ''}`;
+  }
+
+  /** Raw materials, industry, services and people, with what flows between them. */
+  private economyHtml(): string {
+    const g = economyGraph(this.world, this.game.humanPlayer, this.problems);
+    const heads = g.sectors.map((s) => {
+      const trouble = [s.stopped ? `<span class="neg">${s.stopped} stopped</span>` : '', s.slow ? `<span class="warn">${s.slow} slowed</span>` : ''].filter(Boolean).join(', ');
+      return `<div class="eco-sector" style="left:${s.x}px;width:${s.width}px"><b>${s.name}</b>${s.about ? ` <span class="muted">${s.about}</span>` : ''}<div class="muted">${s.sector === 'people' ? '' : `👷 ${s.workers}/${s.jobs}${trouble ? ` · ${trouble}` : ''}`}</div></div>`;
+    }).join('');
+    // Links in trouble on top.
+    const order = { ok: 0, up: 1, down: 2 };
+    const lines = [...g.links].sort((a, b) => order[a.state] - order[b.state]).map((l) => {
+      const [first, ...rest] = l.path;
+      let d = `M${first![0]} ${first![1].toFixed(1)}`;
+      let [px, py] = first!;
+      for (const [x, y] of rest) {
+        const m = (px + x) / 2;
+        d += `C${m} ${py.toFixed(1)} ${m} ${y.toFixed(1)} ${x} ${y.toFixed(1)}`;
+        [px, py] = [x, y];
+      }
+      const w = l.rate > 0 ? Math.min(10, 1.5 + l.rate / 6) : 1.5;
+      return `<g class="eco-link ${l.state} ${l.rate > 0 ? '' : 'thin'}"><title>${esc(l.text)}</title><path d="${d}" stroke-width="${w.toFixed(1)}"/><path class="hit" d="${d}"/></g>`;
+    }).join('');
+    const cards = g.nodes.map((n) => {
+      const act = n.build ? `data-action="build" data-arg="${n.build}"` : n.at ? `data-action="goto" data-arg="${n.at.x},${n.at.y}"` : '';
+      const mark = n.health === 'stopped' ? '⛔ ' : n.health === 'slow' ? '⚠ ' : '';
+      return `<${act ? 'button' : 'div'} class="eco-card ${n.health}" ${act} title="${esc([n.title, n.note, n.fix].filter(Boolean).join('. '))}" style="left:${n.x}px;top:${n.y.toFixed(0)}px;width:${CARD}px;height:${n.h}px"><b>${n.icon} ${esc(n.title)}</b>${n.lines.map((t) => `<span>${esc(t).replace('▲', '<i class="up">▲</i>').replace('▼', '<i class="down">▼</i>')}</span>`).join('')}${n.note ? `<em>${mark}${esc(n.note)}</em>` : ''}</${act ? 'button' : 'div'}>`;
+    }).join('');
+    return `<h3>Economy</h3>
+      <div class="eco-legend muted"><span><i class="ok"></i>flowing</span><span><i class="up"></i>▲ piling up: add what uses it</span><span><i class="down"></i>▼ too little: add what makes it</span><span>Thicker: more a minute. Dashed: not measured, or nothing moving. Click a card to see it on the map.</span> <button class="mini" data-action="panel" data-arg="goods">📦 As a table</button></div>
+      <div class="eco" style="width:${g.width}px;height:${g.height}px">${heads}<svg width="${g.width}" height="${g.height}">${lines}</svg>${cards}</div>
+      <div class="eco-problems">${this.problemsHtml(6) || '<p class="muted">✓ No bottlenecks right now.</p>'}</div>`;
   }
 
   private guideButtons(act: GuideAct): string {
@@ -1395,6 +1431,8 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
     const close = `<button class="btn panel-close" data-action="close">✕</button>`;
     const pc = this.world.city!.players[this.game.humanPlayer]!;
     switch (this.panelKind) {
+      case 'economy':
+        return close + this.economyHtml();
       case 'goods': {
         const stored: Record<string, number> = {};
         const sites: Record<string, number> = {};
@@ -1572,7 +1610,7 @@ const CITY_HELP = `
       and Space ages, with new people, goods, power and units.</li>
     <li><b>Win</b> by the economy, by federation, by the Space Elevator or by conquest (progress in 🔬).</li>
   </ol>
-  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up, has goods piling up or is running out of them. The strip in the top bar shows your stocks: ▲ made faster than used, ▼ used faster than made. Click it for the cause and the fix. 📦 shows goods made and used, ₡ the budget, taxes and
+  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up, has goods piling up or is running out of them. The strip in the top bar shows your stocks: ▲ made faster than used, ▼ used faster than made. Click it for the cause and the fix. 📊 draws your economy from raw materials to industry, services and homes: red lines are short, green ones pile up. 📦 shows goods made and used, ₡ the budget, taxes and
   history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes, <b>Ctrl+Z</b> takes back your last building, road or demolition (up to 20; unfinished buildings are refunded in full), <b>/</b> finds a building by name. Right click a deposit, shore, farmland or forest to build what belongs there. Power and water reach buildings
   along the roads. Sound and music: ☰.</p>
 `;

@@ -156,7 +156,7 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
     if (id === 'power') {
       node.lines.push(`${Math.round(pc.powerSupply)} MW made, ${Math.round(pc.powerDemand)} needed`);
       const dry = done.find((b) => b.city!.status.startsWith('Needs'));
-      if (dry) Object.assign(node, { health: 'slow', note: `${dry.def.name} ${dry.city!.status.replace('Needs', 'is out of')}`, fix: 'Fuel comes by truck: make or import enough, and keep a Warehouse near the source and the station.', at: { x: dry.x, y: dry.y } });
+      if (dry) Object.assign(node, { health: 'slow', note: `${dry.def.name} ${dry.city!.status.replace('Needs', 'is out of')}`, fix: 'Fuel comes by truck, and one truck on a long or worn road is too slow. Import more of it (it comes to your Town Hall), or repair the roads with a Maintenance Depot.', at: { x: dry.x, y: dry.y } });
       else if (done.length && (pc.powerDark ?? 0) > 0) Object.assign(node, { health: 'slow', note: `${Math.round(pc.powerDark!)} MW without power`, fix: 'Build more power, or connect the roads of the dark buildings to a power station.' });
     }
     if (done.length) {

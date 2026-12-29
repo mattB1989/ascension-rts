@@ -85,7 +85,7 @@ function blockage(world: World, b: Building): Found | null {
     const have = get(world.city!.players[b.owner]!.stockpile, g) >= 20;
     return {
       icon: GOODS[g].icon, stopped: true, over: OVER.input, text: `${name}: out of ${GOODS[g].name.toLowerCase()}`,
-      fix: have ? 'You have some, but trucks are slow to bring it: build a Warehouse nearby.' : maker ? `Build ${mine(maker) ? `another ${buildName(maker)}` : a(maker)}, or import it.` : 'Import it (🚢).',
+      fix: have ? 'You have some, but trucks are slow to bring it: the way is long or the roads are worn. A Maintenance Depot repairs roads; importing some (🚢) brings it to your Town Hall.' : maker ? `Build ${mine(maker) ? `another ${buildName(maker)}` : a(maker)}, or import it.` : 'Import it (🚢).',
     };
   }
   const staff = /^Short of staff \((\d+)\/(\d+)\)/.exec(s);

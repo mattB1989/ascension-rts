@@ -2,7 +2,7 @@
 // RGBA texel per tile (alpha 0 = leave the ground alone).
 
 import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
-import { POLLUTION_RADIUS } from '../data/city.ts';
+import { POLLUTION_RADIUS, ROAD } from '../data/city.ts';
 import type { BuildingDef, ServiceKind } from '../data/types.ts';
 import { cityPlacementProblem, landYield } from '../sim/city/place.ts';
 import { searchRoads } from '../sim/city/roads.ts';
@@ -13,7 +13,7 @@ export type OverlayKind = 'land' | 'roads' | 'water' | 'power' | 'market' | 'pol
 
 export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; legend: string }> = [
   { id: 'land', icon: '🌾', name: 'Land', legend: 'Green: fertile farmland. Brown: ore, grey: stone, black: oil, teal: rare earths, yellow-green: uranium deposits.' },
-  { id: 'roads', icon: '🛣', name: 'Roads', legend: 'Road condition: green good, red worn (slow trucks). Maintenance depots repair within 30 tiles.' },
+  { id: 'roads', icon: '🛣', name: 'Roads', legend: 'Red: ruined, amber: half worn, green: good. Blue edges: roads a Maintenance Depot looks after (30 tiles). It mends the worst first, so they all turn slowly together.' },
   { id: 'water', icon: '💧', name: 'Water', legend: 'Blue: reached by a water tower. Houses: blue with water, red without.' },
   { id: 'power', icon: '⚡', name: 'Power', legend: 'Yellow: powered. Red: needs power and has none.' },
   { id: 'market', icon: '🛒', name: 'Market', legend: 'Orange: within a market\'s reach. Houses: green fed, red not.' },
@@ -25,6 +25,12 @@ export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; lege
   { id: 'happiness', icon: '😊', name: 'Happiness', legend: 'Houses from red (unhappy) to green (happy).' },
   { id: 'pollution', icon: '🏭', name: 'Pollution', legend: 'Red haze around heavy industry: houses nearby are less happy.' },
 ];
+
+/** Ruined red, over amber at half, to green as new: each step on the way shows. */
+export function conditionColor(c: number): [number, number, number] {
+  const [from, to, t] = c < 0.5 ? [[225, 45, 40], [250, 190, 40], c * 2] as const : [[250, 190, 40], [50, 215, 90], c * 2 - 1] as const;
+  return [0, 1, 2].map((i) => Math.round(from[i]! + (to[i]! - from[i]!) * t)) as [number, number, number];
+}
 
 /** The deposit each kind of mine, quarry or well has to stand on. */
 const DEPOSIT_FOR: Record<string, number> = { stone: Deposit.Stone, ore: Deposit.Ore, oil: Deposit.Oil, rare: Deposit.Rare, uranium: Deposit.Uranium };
@@ -200,15 +206,19 @@ export function computeOverlay(world: World, kind: OverlayKind, viewer: number):
 
   if (kind === 'roads') {
     const city = world.city!;
+    const kept = new Set<number>();
+    for (const d of mine) if (d.type === 'maintenance_depot' && d.complete && d.city!.access >= 0) searchRoads(world, d.city!.access, ROAD.depotRadius, (t) => (kept.add(t), false));
     for (let i = 0; i < n; i++) {
       if (!city.road[i]) continue;
-      const c = city.condition[i]!;
+      const [r, g, b] = conditionColor(city.condition[i]!);
       const tx = i % map.width;
       const ty = (i - tx) / map.width;
       for (let y = ty - 1; y <= ty + 1; y++) for (let x = tx - 1; x <= tx + 1; x++) {
         if (x < 0 || y < 0 || x >= map.width || y >= map.height) continue;
         const j = y * map.width + x;
-        if (out[j * 4 + 3]! === 0 || city.road[j]) put(j, Math.round(255 * (1 - c)), Math.round(210 * c), 50, city.road[j] ? 230 : 120);
+        if (j === i) put(j, r, g, b, 235);
+        else if (!city.road[j] && kept.has(i)) put(j, 70, 150, 255, 120);
+        else if (out[j * 4 + 3]! === 0) put(j, r, g, b, 90);
       }
     }
     for (const d of mine) if (d.type === 'maintenance_depot') paintBuilding(d.tx, d.ty, d.w, d.h, 80, 160, 255);

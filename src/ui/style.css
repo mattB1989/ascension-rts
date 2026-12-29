@@ -1538,3 +1538,19 @@ button.eco-card:hover { background: #243140; }
 .eco-problems { margin-top: 10px; max-width: 760px; }
 .city-panel .warn { color: #ffc46b; }
 .eco-legend .mini { width: auto; white-space: nowrap; padding: 2px 8px; }
+
+/* Why people are unhappy (click the face in the top bar). */
+.res[data-panel] { cursor: pointer; border-radius: 6px; }
+.res[data-panel]:hover { background: rgba(255, 255, 255, 0.1); }
+.mood-row { padding: 7px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.mood-head { display: grid; grid-template-columns: minmax(150px, 1.2fr) 1fr 46px; align-items: center; gap: 10px; }
+.mood-head > b:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.mood-bar { height: 8px; }
+.mood-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--short); }
+.mood-bar i.pos { background: var(--fit); }
+.mood-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 3px; }
+.mood-sub .muted { flex: 1 1 180px; }
+.mood-row .mini, .mood-maps .mini { width: auto; white-space: nowrap; padding: 2px 8px; }
+.mood-maps { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.mini.on { border-color: var(--accent); color: var(--accent); }
+.mini.wide { width: auto; padding: 2px 8px; }

@@ -14,9 +14,11 @@ import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
 import { get } from '../sim/city/state.ts';
 import type { World } from '../sim/world.ts';
 import { buildName, landSuits, powerChoice } from './buildGuide.ts';
+import { moodCauses } from './mood.ts';
 import { settlers } from './population.ts';
+import { recentRoadWear } from './roadWear.ts';
 
-export type AdviceAction = { kind: 'build'; type: string } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number };
+export type AdviceAction = { kind: 'build'; type: string } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number } | { kind: 'buildAt'; type: string; tx: number; ty: number };
 
 export interface Advice {
   /** 3 urgent, 2 important, 1 a good idea. */
@@ -47,6 +49,12 @@ export function rivalThreat(world: World, player: number): { name: string; text:
   if (world.city!.players[player]!.age < VICTORY.minAge) return null;
   const best = victoryProgress(world, player).filter((g) => g.kind !== 'conquest').sort((a, b) => b.frac - a.frac)[0];
   return best && best.frac >= 0.6 ? { name: VICTORY_NAMES[best.kind], text: best.text } : null;
+}
+
+/** The causes that weigh most, in a line. */
+function moodWhy(world: World, me: number): string {
+  const top = moodCauses(world, me).causes.filter((c) => c.points <= -1).slice(0, 3);
+  return top.length ? `Mostly: ${top.map((c) => `${c.text.toLowerCase()} (−${Math.round(-c.points)}%)`).join(', ')}.` : 'Click 😊 at the top to see what weighs on them.';
 }
 
 export function advise(world: World, me: number): Advice[] {
@@ -106,6 +114,18 @@ export function advise(world: World, me: number): Advice[] {
     out.push({ severity: 1, icon: '⚡', text: `Power nearly maxed out (${Math.round(pc.powerDemand)} of ${Math.round(pc.powerSupply)} MW)`, why: 'Add power before the next houses grow.', ...more });
   }
 
+  // Worn roads.
+  if (!unlockProblem(world, me, 'maintenance_depot')) {
+    const wear = recentRoadWear(world, me);
+    if (wear.spot) {
+      out.push({
+        severity: 2, icon: '🛣', text: `Worn roads: trucks run at ${Math.round(wear.speed * 100)}% of full speed`,
+        why: `Your roads are at ${Math.round(wear.condition * 100)}% on average, and no Maintenance Depot reaches ${wear.unkept} worn tiles. One here would repair ${wear.spot.reaches} of them.`,
+        action: { kind: 'buildAt', type: 'maintenance_depot', tx: wear.spot.tx, ty: wear.spot.ty }, label: 'Build a depot there',
+      });
+    }
+  }
+
   // Energy mix: wind and sun need storage or firm power; smoke kills.
   if ((pc.variableShare ?? 0) > 0.35 && (pc.storeCapacity ?? 0) < 400) {
     out.push({ severity: 2, icon: '🌬', text: `${Math.round((pc.variableShare ?? 0) * 100)}% of your power is wind and sun, with little storage`, why: 'At night and in calm, cloudy spells they give almost nothing: a dam (hydro plant), grid batteries or nuclear keep the lights on.', action: { kind: 'build', type: pc.age >= 1 ? 'battery_storage' : 'hydro_plant' }, label: pc.age >= 1 ? 'Build Battery' : 'Build Hydro' });
@@ -117,7 +137,7 @@ export function advise(world: World, me: number): Advice[] {
     out.push({ severity: 1, icon: '🛢', text: 'Oil shock: imported oil is dear', why: 'Pump your own (oil wells), or shift power to hydro, wind or nuclear.' });
   }
   if (pc.happiness < 0.45 && pop > 100) {
-    out.push({ severity: 2, icon: '✊', text: `People are unhappy (${Math.round(pc.happiness * 100)}%): strikes are likely`, why: 'Lower taxes, more services and goods, cleaner air, or a welfare policy.', action: { kind: 'panel', panel: 'policy' }, label: 'Policies' });
+    out.push({ severity: 2, icon: '✊', text: `People are unhappy (${Math.round(pc.happiness * 100)}%): strikes are likely`, why: moodWhy(world, me), action: { kind: 'panel', panel: 'mood' }, label: 'See why' });
   }
 
   // Money.
@@ -173,7 +193,7 @@ export function advise(world: World, me: number): Advice[] {
   const techIdle = pc.workforce[1] - pc.employed[1];
   const coming = settlers(world, me);
   if (coming.stop === 'jobs') out.push({ severity: 3, icon: '🏭', text: coming.text, why: coming.why, action: { kind: 'build', type: has('farm') && !has('food_plant') ? 'food_plant' : 'farm' }, label: 'Build a workplace' });
-  else if (coming.stop === 'unhappy') out.push({ severity: 3, icon: '🏚', text: coming.text, why: coming.why });
+  else if (coming.stop === 'unhappy') out.push({ severity: 3, icon: '🏚', text: coming.text, why: coming.why, action: { kind: 'panel', panel: 'mood' }, label: 'See why' });
   if (coming.stop !== 'jobs' && pop > 60 && unemployed > Math.max(5, workforce * 0.12)) {
     if (techIdle > unemployed / 2) out.push({ severity: 2, icon: '🏭', text: `${unemployed} people are out of work, mostly technicians`, why: 'Technicians want skilled jobs: steel mills, refineries, power plants, research institutes, schools and clinics.', action: { kind: 'build', type: has('steel_mill') ? 'research_institute' : 'steel_mill' }, label: has('steel_mill') ? 'Build Institute' : 'Build Steel Mill' });
     else out.push({ severity: 2, icon: '🏭', text: `${unemployed} people are out of work`, why: 'Jobless people are unhappy and pay less: build industry (a sawmill, a quarry, a food plant) near the houses.', action: { kind: 'build', type: has('sawmill') ? 'quarry' : 'sawmill' }, label: has('sawmill') ? 'Build Quarry' : 'Build Sawmill' });

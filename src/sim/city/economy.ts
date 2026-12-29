@@ -577,15 +577,67 @@ export function settlersWanted(pc: PlayerCity): boolean {
   return sumTiers(pc.jobs) > sumTiers(pc.employed) || idle < SETTLERS_IDLE || sumTiers(pc.population) < SETTLERS_FIRST;
 }
 
+/** What the mood of every house shares: joblessness and smog, per player. */
+export interface MoodContext {
+  jobless: number[];
+  smog: number[];
+}
+
+export function moodContext(world: World): MoodContext {
+  const { players } = world.city!;
+  return {
+    jobless: players.map((pc) => {
+      const wf = sumTiers(pc.workforce);
+      return wf > 0 ? 1 - sumTiers(pc.employed) / wf : 0;
+    }),
+    smog: players.map((_, i) => smogIndex(world, i)),
+  };
+}
+
+export interface HouseMood {
+  happy: number;
+  /** Needs for the next level (or this one, at the top): how many, and which are missing. */
+  wanted: number;
+  missing: HouseNeed[];
+  /** Needs of its present level that are missing: it is losing its level. */
+  losing: HouseNeed[];
+  /** Taken off for each of these (below zero: added), and added by policies. */
+  pollution: number;
+  tax: number;
+  jobless: number;
+  war: number;
+  smog: number;
+  shock: number;
+  policy: number;
+}
+
+/** How happy a house is, and why. `level`: judge it at this level (households: the one it had before this second's change). */
+export function houseMood(world: World, h: Building, ctx: MoodContext, level = h.city!.level): HouseMood {
+  const c = h.city!;
+  const pc = world.city!.players[h.owner]!;
+  const cur = HOUSE_LEVELS[level]!;
+  const next = houseLevelAge(level + 1) <= pc.age ? HOUSE_LEVELS[level + 1] : undefined;
+  const target = next ?? cur;
+  const wanted: readonly HouseNeed[] = target.needs.length ? target.needs : ['food'];
+  const missing = wanted.filter((n) => !c.needs[n]);
+  const losing = (cur.needs as readonly HouseNeed[]).filter((n) => !c.needs[n]);
+  const met = (wanted.length - missing.length) / wanted.length;
+  const pollution = c.pollution * 0.35;
+  const tax = (pc.taxRate - 1) * 0.6;
+  const jobless = ctx.jobless[h.owner]! * 0.25 * Math.min(1, sumTiers(pc.population) / 60);
+  const war = pc.weariness;
+  const smog = ENERGY.smogUnhappy * Math.min(1, ctx.smog[h.owner] ?? 0);
+  const shock = (pc.shakenUntil ?? 0) > world.time ? 0.12 : 0;
+  const policy = policyHappiness(world, h.owner);
+  const happy = 0.4 + 0.45 * met + (losing.length ? -0.15 : 0.1) - pollution - tax - jobless - war - smog - shock + policy;
+  return { happy: Math.max(0, Math.min(1, happy)), wanted: wanted.length, missing, losing, pollution, tax, jobless, war, smog, shock, policy };
+}
+
 function households(world: World): void {
   const city = world.city!;
   let happySum = new Array(city.players.length).fill(0);
   let happyN = new Array(city.players.length).fill(0);
-  const unemployment = city.players.map((pc) => {
-    const wf = sumTiers(pc.workforce);
-    return wf > 0 ? 1 - sumTiers(pc.employed) / wf : 0;
-  });
-  const smogNow = city.players.map((_, i) => smogIndex(world, i));
+  const ctx = moodContext(world);
   const attractive = city.players.map(settlersWanted);
   for (const h of world.buildings) {
     const c = h.city;
@@ -623,6 +675,7 @@ function households(world: World): void {
     c.needs.data = c.covered.data;
     c.needs.university = c.covered.university;
 
+    const at = c.level;
     const curOk = cur.needs.every((n) => c.needs[n]);
     const nextOk = next ? next.needs.every((n) => c.needs[n]) : false;
     c.upFor = nextOk ? c.upFor + 1 : 0;
@@ -636,12 +689,7 @@ function households(world: World): void {
     }
 
     // Happiness: needs met (for the next level), minus pollution, taxes and unemployment.
-    const target = next ?? cur;
-    const wanted = target.needs.length ? target.needs : (['food'] as HouseNeed[]);
-    const met = wanted.filter((n) => c.needs[n]).length / wanted.length;
-    let happy = 0.4 + 0.45 * met + (curOk ? 0.1 : -0.15) - c.pollution * 0.35 - (pc.taxRate - 1) * 0.6 - unemployment[h.owner]! * 0.25 * Math.min(1, sumTiers(pc.population) / 60) - pc.weariness
-      - ENERGY.smogUnhappy * Math.min(1, smogNow[h.owner] ?? 0) - ((pc.shakenUntil ?? 0) > world.time ? 0.12 : 0) + policyHappiness(world, h.owner);
-    happy = Math.max(0, Math.min(1, happy));
+    const { happy } = houseMood(world, h, ctx, at);
     c.happiness = happy;
     happySum[h.owner] += happy * Math.max(1, c.residents);
     happyN[h.owner] += Math.max(1, c.residents);

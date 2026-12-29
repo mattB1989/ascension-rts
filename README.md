@@ -164,7 +164,8 @@ original **Twin Shores** skirmish.
   tap it) for the buildings that belong there; ordinary land offers nothing.
 - **Information**: click anything to see what it needs and why it isn't working; ❗ pins mark buildings that have
   stopped (red) or can't keep up, with goods piling up (amber), and the guide card lists them with the fix;
-  a strip shows your stocks with a red ▼ used faster than made, a green ● in balance or a blue ▲ made faster than used, and warns when one runs out within 5 years; 📊 draws the economy as a
+  a strip shows your stocks with a red ▼ used faster than made, a green ● in balance or a blue ▲ made faster than used, and warns when one runs out within 5 years; 😊 opens what makes people unhappy, cause by cause, with the overlay that shows each and what helps; worn roads are
+  reported with the best place for a Maintenance Depot; 📊 draws the economy as a
   flow chart (primary, secondary, tertiary, people) with short links in red, balanced ones in green, surpluses in blue and missing buildings marked; 📦 goods made
   and used, ₡ budget and tax rate; 👥 people / places in your houses and 👷 jobs filled / jobs in the top bar, with a warning when you add houses while many stand empty; pause and 1× / 2× / 4× / 8× speed (the top bar wraps in a narrow window, so every button stays in reach); saves (and an autosave
   every game year) stay in the browser.

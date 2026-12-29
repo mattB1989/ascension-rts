@@ -12,6 +12,8 @@ export interface Flow {
   made: number;
   used: number;
   trend: 'up' | 'down' | 'level';
+  /** Its colour everywhere: short (red), in balance or taken care of by trade (green), more than you use (blue), not moving (none). */
+  tone: 'down' | 'fit' | 'up' | 'idle';
   /** Game years until it runs out at this rate (null: it doesn't). */
   lasts: number | null;
 }
@@ -28,7 +30,12 @@ export function flow(world: World, me: number, good: GoodId): Flow {
   // Goods are made and used in batches: small differences are noise.
   const real = Math.abs(net) >= 2 && Math.abs(net) > Math.max(made, used) * 0.15;
   const trend = !real ? 'level' : net > 0 ? 'up' : 'down';
-  return { good, stock, made, used, trend, lasts: trend === 'down' ? (stock / -net) * (60 / YEAR_SECONDS) : null };
+  const rules = [pc.trade[good], ...Object.values(pc.deals).map((d) => d[good])].filter((r) => r !== undefined);
+  // Trade evens it out, as long as it keeps up.
+  const sold = rules.some((r) => r.export >= 0 && stock <= r.export + 40);
+  const bought = rules.some((r) => r.import > 0 && stock >= r.import / 2);
+  const tone = trend === 'up' ? (sold ? 'fit' : 'up') : trend === 'down' ? (bought ? 'fit' : 'down') : made > 0 || used > 0 ? 'fit' : 'idle';
+  return { good, stock, made, used, trend, tone, lasts: trend === 'down' ? (stock / -net) * (60 / YEAR_SECONDS) : null };
 }
 
 /** Every good you hold, make or use. */
@@ -41,6 +48,9 @@ export function imported(world: World, me: number, good: GoodId): boolean {
   const pc = world.city!.players[me]!;
   return (pc.trade[good]?.import ?? 0) > 0 || Object.values(pc.deals).some((d) => (d[good]?.import ?? 0) > 0);
 }
+
+/** The mark that goes with the colour, so it never depends on the colour alone. */
+export const TONE_MARK = { down: '▼', fit: '●', up: '▲', idle: '' } as const;
 
 export function yearsText(years: number): string {
   if (years < 1) return 'under a year';

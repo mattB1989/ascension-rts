@@ -5,6 +5,10 @@
   --muted: #9aa7b4;
   --accent: #6fd3ff;
   --select: #7dff8a;
+  /* Too little, in balance, too much: tell apart by colour-blind players too. */
+  --short: #f2604f;
+  --fit: #5fd98a;
+  --over: #4d94ff;
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -736,9 +740,11 @@ body {
 @media (max-height: 500px) { .goodsbar { display: none; } }
 .gflow { white-space: nowrap; border-radius: 6px; padding: 0 3px; }
 .gflow.low { background: rgba(255, 90, 74, 0.28); }
-.up, .down { font-style: normal; font-size: 10px; margin-left: 2px; }
-.up { color: #7dff8a; }
-.down { color: #ff6a5a; }
+.up, .down, .fit { font-style: normal; font-size: 10px; margin-left: 2px; }
+.up { color: var(--over); }
+.down { color: var(--short); }
+.fit { color: var(--fit); }
+td.gap { font-size: inherit; }
 
 .speedbar {
   display: flex;
@@ -1507,8 +1513,9 @@ table.age-req .bar { width: 100%; }
 .eco svg { position: absolute; inset: 0; }
 .eco-sector { position: absolute; top: 0; height: 46px; padding-top: 4px; border-top: 2px solid rgba(255, 255, 255, 0.22); white-space: nowrap; }
 .eco-link path { fill: none; stroke: #6b8299; stroke-opacity: 0.75; }
-.eco-link.up path { stroke: #7dff8a; }
-.eco-link.down path { stroke: #ff6a5a; stroke-opacity: 0.95; }
+.eco-link.fit path { stroke: var(--fit); }
+.eco-link.up path { stroke: var(--over); stroke-opacity: 0.95; }
+.eco-link.down path { stroke: var(--short); stroke-opacity: 0.95; }
 .eco-link.thin path { stroke-dasharray: 5 4; }
 .eco-link .hit { stroke: transparent !important; stroke-width: 14; stroke-dasharray: none !important; pointer-events: stroke; }
 .eco-link:hover path { stroke-opacity: 1; filter: brightness(1.3); }
@@ -1525,8 +1532,9 @@ button.eco-card:hover { background: #243140; }
 .eco-card.missing { border: 1px dashed #ffb347; background: transparent; }
 .eco-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 10px; font-size: 12px; }
 .eco-legend i { display: inline-block; width: 18px; height: 4px; margin: 0 6px 0 0; border-radius: 2px; vertical-align: middle; background: #6b8299; }
-.eco-legend i.up { background: #7dff8a; }
-.eco-legend i.down { background: #ff6a5a; }
+.eco-legend i.up { background: var(--over); }
+.eco-legend i.down { background: var(--short); }
+.eco-legend i.fit { background: var(--fit); }
 .eco-problems { margin-top: 10px; max-width: 760px; }
 .city-panel .warn { color: #ffc46b; }
 .eco-legend .mini { width: auto; white-space: nowrap; padding: 2px 8px; }

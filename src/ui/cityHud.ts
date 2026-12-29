@@ -44,7 +44,7 @@ import { firstStreet, guide, type Guide, type GuideAct } from './guide.ts';
 import { capacity } from './population.ts';
 import { CARD, economyGraph } from './economyGraph.ts';
 import { BottleneckWatch, type Bottleneck } from './bottlenecks.ts';
-import { flow, flows, RUNNING_OUT, yearsText, type Flow } from './flows.ts';
+import { flow, flows, RUNNING_OUT, TONE_MARK, yearsText, type Flow } from './flows.ts';
 import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -195,7 +195,7 @@ export class CityHud {
       this.btn('?', 'How to play', () => this.togglePanel('help')),
     );
     // Your goods, with what is piling up and what is running down: opens the full table.
-    this.goodsBar.title = 'Goods in stock: ▲ made faster than used, ▼ used faster than made';
+    this.goodsBar.title = 'Goods in stock: ▼ red: used faster than made. ● green: in balance. ▲ blue: made faster than used';
     this.goodsBar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.goodsBar.addEventListener('click', () => this.togglePanel('goods'));
     top.append(this.topRes, speed, this.goodsBar, right);
@@ -730,7 +730,7 @@ export class CityHud {
   }
 
   private arrow(f: Flow): string {
-    return f.trend === 'up' ? '<i class="up">▲</i>' : f.trend === 'down' ? '<i class="down">▼</i>' : '';
+    return f.tone === 'idle' ? '' : `<i class="${f.tone}">${TONE_MARK[f.tone]}</i>`;
   }
 
   private renderGoods(): void {
@@ -966,7 +966,7 @@ export class CityHud {
       return `<div class="eco-sector" style="left:${s.x}px;width:${s.width}px"><b>${s.name}</b>${s.about ? ` <span class="muted">${s.about}</span>` : ''}<div class="muted">${s.sector === 'people' ? '' : `👷 ${s.workers}/${s.jobs}${trouble ? ` · ${trouble}` : ''}`}</div></div>`;
     }).join('');
     // Links in trouble on top.
-    const order = { ok: 0, up: 1, down: 2 };
+    const order = { idle: 0, fit: 1, up: 2, down: 3 };
     const lines = [...g.links].sort((a, b) => order[a.state] - order[b.state]).map((l) => {
       const [first, ...rest] = l.path;
       let d = `M${first![0]} ${first![1].toFixed(1)}`;
@@ -982,10 +982,10 @@ export class CityHud {
     const cards = g.nodes.map((n) => {
       const act = n.build ? `data-action="build" data-arg="${n.build}"` : n.at ? `data-action="goto" data-arg="${n.at.x},${n.at.y}"` : '';
       const mark = n.health === 'stopped' ? '⛔ ' : n.health === 'slow' ? '⚠ ' : '';
-      return `<${act ? 'button' : 'div'} class="eco-card ${n.health}" ${act} title="${esc([n.title, n.note, n.fix].filter(Boolean).join('. '))}" style="left:${n.x}px;top:${n.y.toFixed(0)}px;width:${CARD}px;height:${n.h}px"><b>${n.icon} ${esc(n.title)}</b>${n.lines.map((t) => `<span>${esc(t).replace('▲', '<i class="up">▲</i>').replace('▼', '<i class="down">▼</i>')}</span>`).join('')}${n.note ? `<em>${mark}${esc(n.note)}</em>` : ''}</${act ? 'button' : 'div'}>`;
+      return `<${act ? 'button' : 'div'} class="eco-card ${n.health}" ${act} title="${esc([n.title, n.note, n.fix].filter(Boolean).join('. '))}" style="left:${n.x}px;top:${n.y.toFixed(0)}px;width:${CARD}px;height:${n.h}px"><b>${n.icon} ${esc(n.title)}</b>${n.lines.map((t) => `<span>${esc(t).replace('▲', '<i class="up">▲</i>').replace('▼', '<i class="down">▼</i>').replace('●', '<i class="fit">●</i>')}</span>`).join('')}${n.note ? `<em>${mark}${esc(n.note)}</em>` : ''}</${act ? 'button' : 'div'}>`;
     }).join('');
     return `<h3>Economy</h3>
-      <div class="eco-legend muted"><span><i class="ok"></i>flowing</span><span><i class="up"></i>▲ piling up: add what uses it</span><span><i class="down"></i>▼ too little: add what makes it</span><span>Thicker: more a minute. Dashed: not measured, or nothing moving. Click a card to see it on the map.</span> <button class="mini" data-action="panel" data-arg="goods">📦 As a table</button></div>
+      <div class="eco-legend muted"><span><i class="down"></i>▼ too little: add what makes it</span><span><i class="fit"></i>● in balance</span><span><i class="up"></i>▲ too much: add what uses it, or sell it</span><span><i></i>not moving yet</span><span>Thicker: more a minute. Dashed: not measured. Click a card to see it on the map.</span> <button class="mini" data-action="panel" data-arg="goods">📦 As a table</button></div>
       <div class="eco" style="width:${g.width}px;height:${g.height}px">${heads}<svg width="${g.width}" height="${g.height}">${lines}</svg>${cards}</div>
       <div class="eco-problems">${this.problemsHtml(6) || '<p class="muted">✓ No bottlenecks right now.</p>'}</div>`;
   }
@@ -1447,7 +1447,7 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
           const bal = made - used;
           const need = sites[g] ?? 0;
           const f = flow(this.world, this.game.humanPlayer, g);
-          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="${bal < -0.5 ? 'neg' : bal > 0.5 ? 'pos' : ''}">${made || used ? `${sign(bal)} ${this.arrow(f)}` : ''}</td><td class="${f.lasts !== null && f.lasts <= RUNNING_OUT ? 'neg' : ''}">${f.lasts === null ? '' : yearsText(f.lasts).replace('about ', '')}</td><td class="${need > (stored[g] ?? 0) ? 'neg' : ''}">${need ? Math.ceil(need) : ''}</td></tr>`;
+          return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="gap ${f.tone}">${made || used ? `${sign(bal)} ${this.arrow(f)}` : ''}</td><td class="${f.lasts !== null && f.lasts <= RUNNING_OUT ? 'neg' : ''}">${f.lasts === null ? '' : yearsText(f.lasts).replace('about ', '')}</td><td class="${need > (stored[g] ?? 0) ? 'neg' : ''}">${need ? Math.ceil(need) : ''}</td></tr>`;
         }).join('');
         return `${close}<h3>Goods</h3><table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th>Used/min</th><th>Gap</th><th title="How long your stock covers the gap">Lasts</th><th title="What your building sites are still waiting for">Sites need</th></tr>${rows}</table>
           <p class="muted">Made and used over the last game minute; used does not count building sites, recruits or exports. Trucks carry goods from producers to whoever needs them, or into the Town Hall and warehouses.</p>`;
@@ -1610,7 +1610,7 @@ const CITY_HELP = `
       and Space ages, with new people, goods, power and units.</li>
     <li><b>Win</b> by the economy, by federation, by the Space Elevator or by conquest (progress in 🔬).</li>
   </ol>
-  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up, has goods piling up or is running out of them. The strip in the top bar shows your stocks: ▲ made faster than used, ▼ used faster than made. Click it for the cause and the fix. 📊 draws your economy from raw materials to industry, services and homes: red lines are short, green ones pile up. 📦 shows goods made and used, ₡ the budget, taxes and
+  <p class="muted">A ❗ pin marks a building in trouble: red has stopped, amber can't keep up, has goods piling up or is running out of them. The strip in the top bar shows your stocks: red ▼ used faster than made, green ● in balance (or evened out by trade), blue ▲ made faster than used. Click it for the cause and the fix. 📊 draws your economy from raw materials to industry, services and homes: red lines are short, green ones in balance, blue ones more than you use. 📦 shows goods made and used, ₡ the budget, taxes and
   history. <b>Space</b> pauses, <b>1–5</b> set the speed (16× runs as fast as the computer allows once the cities are big), <b>B</b> bulldozes, <b>Ctrl+Z</b> takes back your last building, road or demolition (up to 20; unfinished buildings are refunded in full), <b>/</b> finds a building by name. Right click a deposit, shore, farmland or forest to build what belongs there. Power and water reach buildings
   along the roads. Sound and music: ☰.</p>
 `;

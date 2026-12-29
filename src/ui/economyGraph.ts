@@ -10,7 +10,7 @@ import { get, jobsOf } from '../sim/city/state.ts';
 import type { Building } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { PILE, type Bottleneck } from './bottlenecks.ts';
-import { flow, imported, RUNNING_OUT, yearsText, type Flow } from './flows.ts';
+import { flow, imported, TONE_MARK, yearsText, type Flow } from './flows.ts';
 import { capacity } from './population.ts';
 
 export type Sector = 'primary' | 'secondary' | 'tertiary' | 'people';
@@ -41,8 +41,8 @@ export interface EcoLink {
   to: string;
   /** Units a minute (0: not measured, or nothing moved). */
   rate: number;
-  /** down: short of it. up: piling up. */
-  state: 'ok' | 'up' | 'down';
+  /** down: short of it. fit: in balance. up: more than is used. idle: nothing moving, or not there yet. */
+  state: Flow['tone'];
   text: string;
   /** Points it runs through, left to right. */
   path: Array<[number, number]>;
@@ -104,12 +104,8 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
   const rules = [pc.trade, ...Object.values(pc.deals)];
   const exported = (g: GoodId) => rules.some((r) => (r[g]?.export ?? -1) >= 0);
 
-  const stateOf = (g: GoodId): EcoLink['state'] => {
-    const f = flowOf.get(g)!;
-    if (f.lasts !== null && f.lasts <= RUNNING_OUT && !imported(world, me, g)) return 'down';
-    return f.trend === 'up' && f.stock >= PILE && !exported(g) ? 'up' : 'ok';
-  };
-  const arrow = (g: GoodId) => ({ up: ' ▲', down: ' ▼', level: '' })[flowOf.get(g)!.trend];
+  const stateOf = (g: GoodId) => flowOf.get(g)!.tone;
+  const arrow = (g: GoodId) => ` ${TONE_MARK[stateOf(g)]}`;
   const goodText = (g: GoodId) => {
     const f = flowOf.get(g)!;
     return `${GOODS[g].name}: ${Math.round(f.made)} made and ${Math.round(f.used)} used a minute, ${Math.floor(f.stock)} in stock${f.lasts !== null ? `, lasts ${yearsText(f.lasts)}` : ''}`;
@@ -120,7 +116,8 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
     return node;
   };
   const link = (from: string, to: string, rate: number, state: EcoLink['state'], text: string) => {
-    if (nodes.has(from) && nodes.has(to)) links.push({ from, to, rate, state, text, path: [] });
+    const there = nodes.get(from)?.health !== 'missing' && nodes.get(to)?.health !== 'missing';
+    if (nodes.has(from) && nodes.has(to)) links.push({ from, to, rate, state: there || state === 'down' ? state : 'idle', text, path: [] });
   };
   /** A link of the chain you don't have yet. */
   const missing = (d: BuildingDef, note: string) => {
@@ -213,21 +210,21 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
       const d = defs.find((x) => x.econ?.service?.kind === kind && AGES[x.age].index <= pc.age);
       if (d) missing(d, `${short} houses want ${SERVICES[kind][1]}${hurt.has(what) ? '' : ' to grow'}`), types.push(d.id);
     }
-    for (const t of types) if (kind !== 'market') link(t, 'homes', 0, hurt.has(what) ? 'down' : 'ok', short ? `${short} houses go without ${kind}` : `Every house that needs ${kind} has it`);
+    for (const t of types) if (kind !== 'market') link(t, 'homes', 0, hurt.has(what) ? 'down' : 'fit', short ? `${short} houses go without ${kind}` : `Every house that needs ${kind} has it`);
   }
   if (!nodes.has('power') && (wants.has('power') || pc.powerDemand > 0)) {
     const d = defs.find((x) => x.id === 'power_plant')!;
     missing(d, `${Math.round(pc.powerDemand)} MW needed, none made`);
   }
   const power = nodes.has('power') ? 'power' : 'power_plant';
-  link(power, 'homes', 0, hurt.has('power') ? 'down' : 'ok', wants.has('power') ? `${wants.get('power')} houses go without power` : 'Every house that needs power has it');
+  link(power, 'homes', 0, hurt.has('power') ? 'down' : 'fit', wants.has('power') ? `${wants.get('power')} houses go without power` : 'Every house that needs power has it');
   const pumps = [...groups].filter(([, l]) => l[0]!.def.econ!.waterSupply).map(([id]) => id);
   if (nodes.has('water_tower') && !pumps.length) {
     const d = defs.find((x) => x.id === 'water_well')!;
     missing(d, 'nothing pumps water');
     pumps.push(d.id);
   }
-  for (const p of pumps) link(p, 'water_tower', 0, nodes.get('water_tower')?.note.includes('water') || nodes.get(p)!.health === 'missing' ? 'down' : 'ok', 'Water for the towers');
+  for (const p of pumps) link(p, 'water_tower', 0, nodes.get('water_tower')?.note.includes('water') || nodes.get(p)!.health === 'missing' ? 'down' : 'fit', 'Water for the towers');
 
   // Building sites and trade.
   const sites = mine.filter((b) => !b.complete && b.type !== 'house');
@@ -255,7 +252,7 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
       if (d) missing(d, `nothing makes ${GOODS[g].name.toLowerCase()}${users.length || hurt.has(g) ? '' : ', which houses want to grow'}`), makers.push(d.id);
     }
     if (!makers.length) continue;
-    const state = makers.every((m) => nodes.get(m)!.health === 'missing') ? (users.length || hurt.has(g) ? 'down' : 'ok') : stateOf(g);
+    const state = makers.every((m) => nodes.get(m)!.health === 'missing') ? (users.length || hurt.has(g) ? 'down' : 'fit') : stateOf(g);
     if (!users.length && !shops && f.made > 0 && !exported(g)) {
       const d = defs.find((x) => takes(x).includes(g) && makes(x).length && AGES[x.age].index <= pc.age);
       if (d && defs.some((x) => x.econ?.extract && makes(x).includes(g))) missing(d, `nothing uses your ${GOODS[g].name.toLowerCase()}`), users.push(d.id);
@@ -275,10 +272,10 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
       const part = m === 'imports' ? (own.length ? 0 : 1) : share(m, own, g, 'out');
       for (const u of users) link(m, u, total > 0 ? (f.used * part * could(u, g, 'in')) / total : 0, state, goodText(g));
       if (shops) link(m, 'market', total > 0 ? (f.used * part * perYear) / total : 0, state, goodText(g));
-      if ((need.get(g) ?? 0) > 0) link(m, 'sites', 0, need.get(g)! > f.stock ? 'down' : 'ok', `${GOODS[g].name}: building sites need ${Math.ceil(need.get(g)!)}, ${Math.floor(f.stock)} in stock`);
-      if (exported(g) && m !== 'imports') link(m, 'exports', 0, 'ok', `${GOODS[g].name}: what you don't need is sold`);
+      if ((need.get(g) ?? 0) > 0) link(m, 'sites', 0, need.get(g)! > f.stock ? 'down' : 'fit', `${GOODS[g].name}: building sites need ${Math.ceil(need.get(g)!)}, ${Math.floor(f.stock)} in stock`);
+      if (exported(g) && m !== 'imports') link(m, 'exports', 0, 'fit', `${GOODS[g].name}: what you don't need is sold`);
     }
-    if (shops) link('market', 'homes', total > 0 ? (f.used * perYear) / total : 0, hurt.has(g) ? 'down' : 'ok', wants.has(g) ? `${wants.get(g)} houses go without ${GOODS[g].name.toLowerCase()}` : goodText(g));
+    if (shops) link('market', 'homes', total > 0 ? (f.used * perYear) / total : 0, hurt.has(g) ? 'down' : 'fit', wants.has(g) ? `${wants.get(g)} houses go without ${GOODS[g].name.toLowerCase()}` : goodText(g));
   }
 
   return layout(world, me, [...nodes.values()], links, problemOf);

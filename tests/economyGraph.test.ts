@@ -5,6 +5,7 @@ import { BUILDINGS, type BuildingTypeId } from '../src/data/buildings.ts';
 import type { BuildingDef } from '../src/data/types.ts';
 import { createCity } from '../src/sim/city/index.ts';
 import { addCityBuilding } from '../src/sim/city/place.ts';
+import { flow } from '../src/ui/flows.ts';
 import { CARD, economyGraph } from '../src/ui/economyGraph.ts';
 
 function town() {
@@ -39,6 +40,18 @@ test('goods flow from raw materials through industry and shops to homes, with wh
   const busy = graph();
   assert.equal(eaten, 0, 'nobody lives here yet');
   assert.ok(Math.abs(busy.link('food_plant', 'market')!.rate + busy.link('fishing_harbour', 'market')!.rate - 32) < 1e-6);
+});
+
+test('one colour for each good: red short, green in balance or evened out by trade, blue too much', () => {
+  const { world, pc } = town();
+  const tone = (made: number, used: number, stock: number) => {
+    Object.assign(pc, { made: { oil: made }, used: { oil: used }, stockpile: { oil: stock } });
+    return flow(world, 0, 'oil').tone;
+  };
+  assert.deepEqual([tone(4, 10, 30), tone(10, 10, 30), tone(20, 10, 30), tone(0, 0, 30)], ['down', 'fit', 'up', 'idle']);
+  pc.trade = { oil: { import: 40, export: 60 } };
+  assert.deepEqual([tone(4, 10, 30), tone(20, 10, 70)], ['fit', 'fit']);
+  assert.deepEqual([tone(4, 10, 5), tone(20, 10, 200)], ['down', 'up'], 'trade that does not keep up');
 });
 
 test('links you lack are shown as missing buildings, and imports stand in for a maker', () => {

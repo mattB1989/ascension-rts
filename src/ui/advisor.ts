@@ -14,7 +14,7 @@ import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
 import { get } from '../sim/city/state.ts';
 import type { World } from '../sim/world.ts';
 import { buildName, landSuits, powerChoice } from './buildGuide.ts';
-import { moodCauses } from './mood.ts';
+import { moodCauses, type Mood } from './mood.ts';
 import { settlers } from './population.ts';
 import { recentRoadWear } from './roadWear.ts';
 
@@ -52,12 +52,12 @@ export function rivalThreat(world: World, player: number): { name: string; text:
 }
 
 /** The causes that weigh most, in a line. */
-function moodWhy(world: World, me: number): string {
-  const top = moodCauses(world, me).causes.filter((c) => c.points <= -1).slice(0, 3);
+function moodWhy(mood: Mood): string {
+  const top = mood.causes.filter((c) => c.points <= -1).slice(0, 3);
   return top.length ? `Mostly: ${top.map((c) => `${c.text.toLowerCase()} (−${Math.round(-c.points)}%)`).join(', ')}.` : 'Click 😊 at the top to see what weighs on them.';
 }
 
-export function advise(world: World, me: number): Advice[] {
+export function advise(world: World, me: number, mood: Mood = moodCauses(world, me)): Advice[] {
   const city = world.city!;
   const pc = city.players[me]!;
   const out: Advice[] = [];
@@ -136,8 +136,8 @@ export function advise(world: World, me: number): Advice[] {
   if (world.time < (city.oilShockUntil ?? 0) && mine.some((b) => b.def.econ?.powerKind === 'fossil')) {
     out.push({ severity: 1, icon: '🛢', text: 'Oil shock: imported oil is dear', why: 'Pump your own (oil wells), or shift power to hydro, wind or nuclear.' });
   }
-  if (pc.happiness < 0.45 && pop > 100) {
-    out.push({ severity: 2, icon: '✊', text: `People are unhappy (${Math.round(pc.happiness * 100)}%): strikes are likely`, why: moodWhy(world, me), action: { kind: 'panel', panel: 'mood' }, label: 'See why' });
+  if (mood.happiness < 45 && pop > 100) {
+    out.push({ severity: 2, icon: '✊', text: `People are unhappy (${Math.round(mood.happiness)}%): strikes are likely`, why: moodWhy(mood), action: { kind: 'panel', panel: 'mood' }, label: 'See why' });
   }
 
   // Money.

@@ -143,18 +143,21 @@ function shortages(world: World, me: number, mine: Building[]): Map<Building, Fo
     const could = working.reduce((t, b) => t + (b.def.econ!.recipe!.out[g]! * 60 * (b.def.econ!.extract ? b.city!.yield : 1)) / b.def.econ!.recipe!.seconds, 0);
     // Best one whose input is piling up; else one like you have.
     const ways = defs.filter((d) => recipeMakes(d, g) && AGES[d.age].index <= pc.age);
-    const fed = ways.find((d) => (Object.keys(d.econ!.recipe!.in) as GoodId[]).some((i) => get(pc.stockpile, i) >= PILE));
+    const fed = ways.find((d) => (Object.keys(d.econ!.recipe!.in) as GoodId[]).some((i) => get(pc.stockpile, i) >= PILE || flow(world, me, i).trend === 'up'));
     const def = fed ?? makers[0]?.def ?? ways[0];
     let fix = 'Import it (🚢).';
     if (makers.length > working.length) fix = `More is coming: a ${makers.find((b) => !b.complete)!.def.name} is being built.`;
-    else if (could > f.used && f.made < could * 0.7) fix = `What you have could make ${Math.round(could)} a minute but makes ${Math.round(f.made)}: look for what holds up your ${working[0]!.def.name}.`;
+    else if (could > f.need && f.made < could * 0.7) fix = `What you have could make ${Math.round(could)} a minute but makes ${Math.round(f.made)}: look for what holds up your ${working[0]!.def.name}.`;
     else if (def) {
       // More of it takes more of what goes into it.
       const feed = (Object.keys(def.econ!.recipe!.in) as GoodId[]).find((i) => flow(world, me, i).trend !== 'up' && get(pc.stockpile, i) < PILE);
       const feeder = feed && defs.find((d) => recipeMakes(d, feed));
-      fix = `Build ${makers.some((b) => b.def === def) ? `another ${def.name}` : a(def.id)}${feeder ? `, and ${a(feeder.id)} to feed it` : ''}, or import it (🚢).`;
+      const each = (def.econ!.recipe!.out[g]! * 60) / def.econ!.recipe!.seconds;
+      const more = Math.ceil((f.need - f.made) / each - 0.1);
+      const selling = [pc.trade, ...Object.values(pc.deals)].some((d) => (d[g]?.export ?? -1) >= 0);
+      fix = `${selling ? 'Stop exporting it (🚢). ' : ''}Build ${more > 1 ? `about ${more} more ${def.name}s` : makers.some((b) => b.def === def) ? `another ${def.name}` : a(def.id)}${feeder ? `, and ${a(feeder.id)} to feed it` : ''}, or import it (🚢).`;
     }
-    const text = `${GOODS[g].name} running out: ${Math.floor(f.stock)} left, ${Math.round(f.made)} made and ${Math.round(f.used)} used a minute (lasts ${yearsText(f.lasts)})`;
+    const text = `${GOODS[g].name} running out: ${Math.floor(f.stock)} left, ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute (lasts ${yearsText(f.lasts)})`;
     for (const b of users) out.set(b, { icon: GOODS[g].icon, stopped: false, over: 0, text, fix });
   }
   return out;

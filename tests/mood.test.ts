@@ -5,7 +5,8 @@ import type { BuildingTypeId } from '../src/data/buildings.ts';
 import { createCity } from '../src/sim/city/index.ts';
 import { addCityBuilding } from '../src/sim/city/place.ts';
 import { advise } from '../src/ui/advisor.ts';
-import { moodCauses } from '../src/ui/mood.ts';
+import { flow } from '../src/ui/flows.ts';
+import { MoodAverage, moodCauses } from '../src/ui/mood.ts';
 import { conditionColor } from '../src/ui/overlays.ts';
 import { depotWork, roadWear } from '../src/ui/roadWear.ts';
 
@@ -76,4 +77,28 @@ test('a depot mends its roads in about the time it says, and the map shows it on
   assert.ok(depotWork(world, depot).condition > 0.93);
   const [red, amber, green] = [conditionColor(0.2), conditionColor(0.5), conditionColor(1)];
   assert.ok(red[1] < amber[1] && amber[0] > 200 && green[0] < 100);
+});
+
+test('hungry homes count: food is short, not in balance, and the mood does not jump with every truck', () => {
+  const { world, put, pc } = town();
+  const homes = [0, 1, 2, 3].map(() => put('house'));
+  for (const h of homes) h.city!.residents = 100;
+  put('food_plant');
+  // All that is made is eaten, and it is half of what they want.
+  Object.assign(pc, { made: { food: 40 }, used: { food: 40 }, stockpile: { food: 15 } });
+  const f = flow(world, 0, 'food');
+  assert.deepEqual([f.used, f.need, f.tone], [40, 80, 'down']);
+  const avg = new MoodAverage();
+  let mood = avg.update(world, 0);
+  for (let s = 0; s < 80; s++) {
+    world.tick += 15;
+    for (const h of homes) h.city!.needs.food = s % 20 < 10;
+    mood = avg.update(world, 0);
+  }
+  const [fed, hungry] = [true, false].map((food) => {
+    for (const h of homes) h.city!.needs.food = food;
+    return moodCauses(world, 0).happiness;
+  });
+  assert.ok(Math.abs(mood.happiness - (fed! + hungry!) / 2) < 3, `${mood.happiness} between ${hungry} and ${fed}`);
+  assert.ok(Math.abs(mood.causes.find((c) => c.id === 'food')!.share! - 0.5) < 0.05);
 });

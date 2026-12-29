@@ -108,7 +108,7 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
   const arrow = (g: GoodId) => ` ${TONE_MARK[stateOf(g)]}`;
   const goodText = (g: GoodId) => {
     const f = flowOf.get(g)!;
-    return `${GOODS[g].name}: ${Math.round(f.made)} made and ${Math.round(f.used)} used a minute, ${Math.floor(f.stock)} in stock${f.lasts !== null ? `, lasts ${yearsText(f.lasts)}` : ''}`;
+    return `${GOODS[g].name}: ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute, ${Math.floor(f.stock)} in stock${f.lasts !== null ? `, lasts ${yearsText(f.lasts)}` : ''}`;
   };
   const add = (n: Pick<EcoNode, 'id' | 'sector' | 'icon' | 'title'> & Partial<EcoNode>): EcoNode => {
     const node: EcoNode = { col: 0, lines: [], health: 'ok', note: '', fix: '', x: 0, y: 0, h: 0, ...n };
@@ -164,7 +164,7 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
         const f = flowOf.get(g)!;
         const all = makersOf(g);
         const out = f.made * share(id, all, g, 'out');
-        node.lines.push(`${GOODS[g].icon} makes ${Math.round(out)}${all.length > 1 ? ` of ${Math.round(f.made)}` : ''}, used ${Math.round(f.used)}`, `${Math.floor(f.stock)} in stock${arrow(g)}`);
+        node.lines.push(`${GOODS[g].icon} makes ${Math.round(out)}${all.length > 1 ? ` of ${Math.round(f.made)}` : ''}, ${f.need > f.used + 1 ? `needed ${Math.round(f.need)}` : `used ${Math.round(f.used)}`}`, `${Math.floor(f.stock)} in stock${arrow(g)}`);
       }
       const svc = d.econ!.service;
       if (svc) node.lines.push(`serves ${Math.round(done.reduce((t, b) => t + b.city!.served, 0))} of ${done.length * svc.capacity}`);

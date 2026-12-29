@@ -42,7 +42,7 @@ import { setOverlay } from '../render/fog.ts';
 import { computeOverlay, depositFor, needsSite, OVERLAYS, overlayFor, siteKey, siteOverlay, type OverlayKind, type OverlayMark, type OverlayResult } from './overlays.ts';
 import { firstStreet, guide, type Guide, type GuideAct } from './guide.ts';
 import { capacity } from './population.ts';
-import { moodCauses } from './mood.ts';
+import { MoodAverage, moodCauses, type Mood } from './mood.ts';
 import { depotWork, recentRoadWear } from './roadWear.ts';
 import { CARD, economyGraph } from './economyGraph.ts';
 import { BottleneckWatch, type Bottleneck } from './bottlenecks.ts';
@@ -166,6 +166,8 @@ export class CityHud {
   private readonly watch = new BottleneckWatch();
   private problems: Bottleneck[] = [];
   private problemsAt = -1;
+  private readonly moods = new MoodAverage();
+  private mood: Mood | null = null;
 
   constructor(root: HTMLElement, game: Game, selection: Selection, input: InputController, minimap: Minimap) {
     this.world = game.world;
@@ -761,6 +763,7 @@ export class CityHud {
       this.problemsAt = this.world.tick;
       this.problems = this.watch.update(this.world, this.game.humanPlayer);
       this.onProblems(this.problems);
+      this.mood = this.moods.update(this.world, this.game.humanPlayer);
       // Said once; the guide card keeps saying it while there is room.
       if (!this.wornTold && this.world.tick % 150 < 15 && !unlockProblem(this.world, this.game.humanPlayer, 'maintenance_depot') && recentRoadWear(this.world, this.game.humanPlayer).spot) {
         this.wornTold = true;
@@ -783,7 +786,7 @@ export class CityHud {
       const g = GOODS[f.good];
       const how = f.trend === 'up' ? 'piling up' : f.lasts !== null ? `lasts ${yearsText(f.lasts)}` : 'steady';
       const low = f.lasts !== null && f.lasts <= RUNNING_OUT;
-      return `<span class="gflow ${low ? 'low' : ''}" title="${esc(g.name)}: ${Math.floor(f.stock)} in stock, ${Math.round(f.made)} made and ${Math.round(f.used)} used a minute: ${how}">${g.icon} ${fmt(Math.floor(f.stock))}${this.arrow(f)}</span>`;
+      return `<span class="gflow ${low ? 'low' : ''}" title="${esc(g.name)}: ${Math.floor(f.stock)} in stock, ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute: ${how}">${g.icon} ${fmt(Math.floor(f.stock))}${this.arrow(f)}</span>`;
     }).join('');
     if (html === this.lastGoods) return;
     this.lastGoods = html;
@@ -799,7 +802,7 @@ export class CityHud {
     const src = y.taxes + y.upkeep > 0 ? y : null;
     const net = src ? src.taxes + src.trade - src.imports - src.upkeep - src.roads - src.military : frac > 0.05 ? (cur.taxes + cur.trade - cur.imports - cur.upkeep - cur.roads - cur.military) / frac : 0;
     const pop = sumTiers(pc.population);
-    const happy = Math.round(pc.happiness * 100);
+    const happy = Math.round(this.mood?.happiness ?? pc.happiness * 100);
     const date = `${MONTHS[gameMonth(this.world)]} ${gameYear(this.world)}`;
     // What storage covers is not short; what no plant or storage reaches is.
     const powerShort = (pc.powerDark ?? 0) > 0.5;
@@ -821,7 +824,7 @@ export class CityHud {
       <span class="res" title="Credits. Running balance: ${sign(net)} a year before construction. Construction ${src ? 'last year' : 'so far this year'}: ₡${fmt(spent)} (₡ Budget has both)"><b class="c-credit">₡</b> ${fmt(pc.credits)} <small class="${net >= 0 ? 'pos' : 'neg'}">${sign(net)}/yr running</small></span>
       <span class="res" title="Population: ${TIERS.map((t) => `${t.name} ${pc.population[t.id]}`).join(', ')}. ${esc(room)}"><b>👥</b> ${fmt(pop)}/${fmt(cap.places)} <small>${TIERS.filter((t) => t.id <= 1 || pc.population[t.id] > 0 || pc.age >= t.id - 1).map((t) => `${pc.population[t.id]}${t.short}`).join(' · ')}</small></span>
       <span class="res ${noJobs ? 'neg' : ''}" title="Jobs filled / jobs you have${soon(cap.jobsSoon, 'jobs')}. ${esc(work)}"><b>👷</b> ${fmt(employed)}/${fmt(cap.jobs)}<small> jobs</small></span>
-      <span class="res ${happy < 40 ? 'neg' : ''}" title="Happiness: click to see what weighs on it" role="button" tabindex="0" data-panel="mood"><b>${happy >= 60 ? '😊' : happy >= 40 ? '😐' : '😟'}</b> ${happy}%</span>
+      <span class="res ${happy < 40 ? 'neg' : ''}" title="Happiness over the last minute: click to see what weighs on it" role="button" tabindex="0" data-panel="mood"><b>${happy >= 60 ? '😊' : happy >= 40 ? '😐' : '😟'}</b> ${happy}%</span>
       <span class="res ${powerShort ? 'neg' : ''}" title="Power made / needed (MW)${powerShort ? `. ${Math.round(pc.powerDark ?? 0)} MW of buildings are without power` : onStore ? '. Storage covers the difference for now' : ''}"><b class="c-energy">${onStore ? '🔋' : '⚡'}</b> ${Math.round(pc.powerSupply)}<small>/${Math.round(pc.powerDemand)} MW</small></span>
       <span class="res res-age ${next?.ready ? 'pos' : ''}" title="${esc(AGE_NAMES[pc.age]!)}${next ? `: ${next.ready ? 'the next age is ready (🔬)' : 'see 🔬 for the next age'}` : ''}">🔬 ${esc(AGE_NAMES[pc.age]!.replace(' Age', ''))}${next?.ready ? ' ⬆' : ''}</span>
       <span class="res res-date" title="Date">📅 ${date}</span>${wars.length || pc.weariness > 0.01 ? `<span class="res neg" title="${wars.length ? `At war with ${esc(wars.join(', '))}. ` : ''}War weariness: people are ${Math.round(pc.weariness * 100)}% less happy (it fades in peace)">⚔ ${wars.length ? 'War' : 'Weary'}${pc.weariness > 0.01 ? ` <small>−${Math.round(pc.weariness * 100)}%</small>` : ''}</span>` : ''}`;
@@ -972,7 +975,7 @@ export class CityHud {
     const w = this.world;
     const me = this.game.humanPlayer;
     const second = Math.floor(performance.now() / 1000);
-    if (second !== this.advice.second) this.advice = { second, list: this.advisorOn ? advise(w, me) : [], guide: guide(w, me, this.skipped) };
+    if (second !== this.advice.second) this.advice = { second, list: this.advisorOn ? advise(w, me, this.mood ?? undefined) : [], guide: guide(w, me, this.skipped) };
     const { list, guide: g } = this.advice;
     if (!g) return '';
     const v = w.city!.victory;
@@ -1046,7 +1049,7 @@ export class CityHud {
 
   /** What takes happiness away, worst first, with the map that shows it and what helps. */
   private moodHtml(): string {
-    const { happiness, best, causes } = moodCauses(this.world, this.game.humanPlayer);
+    const { happiness, best, causes } = this.mood ?? moodCauses(this.world, this.game.humanPlayer);
     const pts = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n) < 1 ? '<1' : Math.round(Math.abs(n))}%`;
     const top = Math.max(10, ...causes.map((c) => Math.abs(c.points)));
     const heat = (kind: OverlayKind, label: string, at?: { x: number; y: number }) => `<button class="mini ${this.overlay === kind ? 'on' : ''}" data-action="heat" data-arg="${kind}${at ? `,${at.x},${at.y}` : ''}">🗺 ${label}</button>`;
@@ -1057,10 +1060,10 @@ export class CityHud {
         c.panel ? `<button class="mini" data-action="panel" data-arg="${c.panel}">${c.panel === 'budget' ? '₡ Budget' : c.panel === 'policy' ? '📜 Policies' : '📊 Economy'}</button>` : '',
       ].join('');
       return `<div class="mood-row"><div class="mood-head"><b>${c.icon} ${esc(c.text)}</b><span class="mood-bar"><i class="${c.points < 0 ? 'neg' : 'pos'}" style="width:${Math.max(3, (Math.abs(c.points) / top) * 100).toFixed(0)}%"></i></span><b class="${c.points < 0 ? 'neg' : 'pos'}">${pts(c.points)}</b></div>
-        <div class="mood-sub"><span class="muted">${c.houses ? `${c.houses} house${c.houses > 1 ? 's' : ''}. ` : 'Everyone. '}${esc(c.fix)}</span>${btns}</div></div>`;
+        <div class="mood-sub"><span class="muted">${c.houses ? `${c.houses} house${c.houses > 1 ? 's' : ''}${(c.share ?? 1) < 0.9 ? `, on and off (${Math.round((c.share ?? 1) * 100)}% of the time)` : ''}. ` : 'Everyone. '}${esc(c.fix)}</span>${btns}</div></div>`;
     }).join('');
     return `<h3>${happiness >= 60 ? '😊' : happiness >= 40 ? '😐' : '😟'} Happiness ${Math.round(happiness)}%</h3>
-      <p class="muted">People are ${best}% happy when nothing is wrong. This is what changes that:</p>
+      <p class="muted">People are ${best}% happy when nothing is wrong. This is what changed that over the last game minute:</p>
       ${rows || '<p>👍 Nothing weighs on them.</p>'}
       <div class="mood-maps">${heat('happiness', 'Which houses are unhappy')}${heat('pollution', 'Smoke')}</div>
       <p class="muted">Below 45% strikes are likely in a town of more than 100; below 35% nobody moves in. Houses want what the next level needs, so growing raises the bar.</p>`;
@@ -1529,14 +1532,14 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
         }
         const rows = GOOD_IDS.map((g) => {
           const made = get(pc.made, g);
-          const used = get(pc.used, g);
+          const f = flow(this.world, this.game.humanPlayer, g);
+          const used = f.need;
           const bal = made - used;
           const need = sites[g] ?? 0;
-          const f = flow(this.world, this.game.humanPlayer, g);
           return `<tr><td>${GOODS[g].icon} ${GOODS[g].name}</td><td>${Math.floor(stored[g] ?? 0)}</td><td>${made ? made.toFixed(0) : '–'}</td><td>${used ? used.toFixed(0) : '–'}</td><td class="gap ${f.tone}">${made || used ? `${sign(bal)} ${this.arrow(f)}` : ''}</td><td class="${f.lasts !== null && f.lasts <= RUNNING_OUT ? 'neg' : ''}">${f.lasts === null ? '' : yearsText(f.lasts).replace('about ', '')}</td><td class="${need > (stored[g] ?? 0) ? 'neg' : ''}">${need ? Math.ceil(need) : ''}</td></tr>`;
         }).join('');
-        return `${close}<h3>Goods</h3><table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th>Used/min</th><th>Gap</th><th title="How long your stock covers the gap">Lasts</th><th title="What your building sites are still waiting for">Sites need</th></tr>${rows}</table>
-          <p class="muted">Made and used over the last game minute; used does not count building sites, recruits or exports. Trucks carry goods from producers to whoever needs them, or into the Town Hall and warehouses.</p>`;
+        return `${close}<h3>Goods</h3><table class="goods"><tr><th></th><th>Stored</th><th>Made/min</th><th title="What is used, or would be if there were enough">Needed/min</th><th>Gap</th><th title="How long your stock covers the gap">Lasts</th><th title="What your building sites are still waiting for">Sites need</th></tr>${rows}</table>
+          <p class="muted">Made and used over the last game minute; needed is what is used, or would be if there were enough: hungry homes count. It leaves out building sites, recruits and exports. Trucks carry goods from producers to whoever needs them, or into the Town Hall and warehouses.</p>`;
       }
       case 'trade': {
         const ports = this.world.buildings.filter((b) => b.owner === this.game.humanPlayer && b.type === 'trade_port');

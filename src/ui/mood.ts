@@ -17,6 +17,8 @@ export interface MoodCause {
   /** Houses it touches (0: the whole nation alike), and one of them to look at. */
   houses: number;
   at?: { x: number; y: number };
+  /** Share of the last minute the houses it touches were touched (1: all along). */
+  share?: number;
   fix: string;
   overlay?: OverlayKind;
   build?: BuildingTypeId;
@@ -76,4 +78,32 @@ export function moodCauses(world: World, me: number, only?: Building[]): { happi
   }
   const causes = [...found.values()].map((c) => ({ ...c, points: weight ? c.points / weight : 0 })).sort((a, b) => a.points - b.points);
   return { happiness: weight ? (happy / weight) * 100 : pc.happiness * 100, best: 95, causes };
+}
+
+export type Mood = ReturnType<typeof moodCauses>;
+
+/**
+ * The mood over the last game minute. From one second to the next it can jump by a third: a market
+ * that sells out between two trucks leaves every house without food at once.
+ */
+export class MoodAverage {
+  private readonly past: Array<{ time: number; mood: Mood }> = [];
+
+  /** Call about once a game second. */
+  update(world: World, me: number): Mood {
+    this.past.push({ time: world.time, mood: moodCauses(world, me) });
+    while (this.past.length > 1 && (this.past[0]!.time < world.time - 60 || this.past[0]!.time > world.time)) this.past.shift();
+    const n = this.past.length;
+    const all = new Map<string, MoodCause & { seen: number }>();
+    let happiness = 0;
+    for (const { mood } of this.past) {
+      happiness += mood.happiness / n;
+      for (const c of mood.causes) {
+        const had = all.get(c.id);
+        all.set(c.id, { ...c, points: (had?.points ?? 0) + c.points / n, houses: Math.max(had?.houses ?? 0, c.houses), seen: (had?.seen ?? 0) + (c.houses || 1) });
+      }
+    }
+    const causes = [...all.values()].map(({ seen, ...c }) => ({ ...c, share: seen / n / (c.houses || 1) })).sort((a, b) => a.points - b.points);
+    return { happiness, best: this.past[n - 1]!.mood.best, causes };
+  }
 }

@@ -87,7 +87,7 @@ test('goods used faster than made: how long they last, and a warning in time', (
   const warned = () => wait(world, watch, 1).find((p) => p.building === market.id);
   assert.equal(warned(), undefined, 'not yet');
   pc.stockpile = { food: 60, crops: 176 };
-  assert.match(warned()!.text, /Food running out: 60 left, 21 made and 33 used a minute \(lasts about 3 years\)/);
+  assert.match(warned()!.text, /Food running out: 60 left, 21 made and 33 needed a minute \(lasts about 3 years\)/);
   assert.equal(warned()!.fix, 'Build another Food Plant, or import it (🚢).');
   // A harbour makes food too, but the crops are there.
   const harbour = addCityBuilding(world, 'fishing_harbour', 0, ...suggestSites(world, 0, 'food_plant')[0]!, true);

@@ -111,14 +111,19 @@ few houses, since a house needs everything at once; checked by following only it
 save: 0 to 300+ engineers in 1–1.5 years. Exploring units (`src/sim/explore.ts`, `Unit.scouting`) turn back in time.
 Overland imports go to a warehouse when the Town Hall is full (before, a full hall silently stopped them). Roads:
 depot reach 30 → 90 road tiles (its crew could keep some 875 tiles but reached few) and age alone stops at 70%
-condition (`ROAD.ageFloor`), so quiet links no longer fall to ruin. These help every nation alike; the 48-game
-balance runs have not been repeated since.
+condition (`ROAD.ageFloor`), so quiet links no longer fall to ruin. These help every nation alike (balance: see
+national road upkeep below).
 
 **National road upkeep** (`src/sim/city/roadCare.ts`). Depots no longer have a reach. A nation's staffed depots
 (`ROAD.repair` each) against its need (age of every tile + truck wear averaged over a minute) give a level; a quiet road
 settles at 70% + 30% x level, and mending pulls worn tiles there faster the higher the level, so busy roads sit lower
 when depots are short. Truck speed follows condition as before; there is no other penalty. Rivals play by the same
 rules and order the depots they need (before: one per 300 tiles).
+Balance, 48 rotation games x 70 years, against the version just before on the same maps: Traders 9 (was 9), Builders 13
+(10), Expansionists 8 (14), Warlords 18 (15) wins; GDP share 18 / 22 / 17 / 26% (17 / 19 / 23 / 26%); Space ~2010 in 26
+games (~2008 in 26). Six of those games followed to 1995: Expansionists' roads are hit no harder than others' (60% against
+61% condition from 1980), so their drop is taken as noise for now. Nations with a depot have better roads than before (90%
+against 74%), but most rivals have none before 1980, under either rule.
 
 **Rail as a full link** (`src/sim/city/railLinks.ts`). A nation's finished stations on connected track join the road
 networks they stand on (`city.comp` gets one id, worked out each second), so workers, power and water cross; offices

@@ -114,6 +114,12 @@ depot reach 30 → 90 road tiles (its crew could keep some 875 tiles but reached
 condition (`ROAD.ageFloor`), so quiet links no longer fall to ruin. These help every nation alike; the 48-game
 balance runs have not been repeated since.
 
+**National road upkeep** (`src/sim/city/roadCare.ts`). Depots no longer have a reach. A nation's staffed depots
+(`ROAD.repair` each) against its need (age of every tile + truck wear averaged over a minute) give a level; a quiet road
+settles at 70% + 30% x level, and mending pulls worn tiles there faster the higher the level, so busy roads sit lower
+when depots are short. Truck speed follows condition as before; there is no other penalty. Rivals play by the same
+rules and order the depots they need (before: one per 300 tiles).
+
 **Pages behind the top bar.** Each figure leads to a page of the same shape: answer and buttons (`src/ui/answers.ts`),
 curves (`src/ui/curves.ts`), details, map. The curves come from `src/sim/city/trends.ts`: a point every 5 game
 seconds for ten years, for the player only; nothing in the simulation reads it, so balance is unchanged.

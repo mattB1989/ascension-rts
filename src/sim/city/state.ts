@@ -207,6 +207,10 @@ export interface PlayerCity {
   bestGdp?: number;
   /** Yearly history for graphs. */
   history: Array<{ year: number; population: number; credits: number; gdp: number }>;
+  /** Roads (roadCare.ts): tiles looked after, wear by trucks since the last second, and its average a second. */
+  roadTiles?: number;
+  roadWorn?: number;
+  roadTraffic?: number;
   /** The last ten years every few seconds, for the curves (trends.ts). People only, not AI nations. */
   trends?: Trends;
 }

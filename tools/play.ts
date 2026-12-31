@@ -159,7 +159,7 @@ function stateText(w: World): string {
   const counts: Record<string, number> = {};
   for (const b of own) if (b.type !== 'house') counts[b.type + (b.complete ? '' : ' (building)')] = (counts[b.type + (b.complete ? '' : ' (building)')] ?? 0) + 1;
   lines.push(`Other buildings: ${Object.entries(counts).map(([k, v]) => `${k}×${v}`).join(', ')}`);
-  const problems = own.filter((b) => b.type !== 'house' && b.city?.status && !/^(Working|OK|Idle — storage|Storing|All roads in reach)/i.test(b.city.status));
+  const problems = own.filter((b) => b.type !== 'house' && b.city?.status && !/^(Working|OK|Idle — storage|Storing)/i.test(b.city.status));
   if (problems.length) {
     lines.push('Problems:');
     for (const b of problems.slice(0, 25)) lines.push(`  #${b.id} ${b.type} at ${b.tx},${b.ty}: ${b.city!.status}`);

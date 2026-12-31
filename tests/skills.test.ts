@@ -71,7 +71,7 @@ test('in a grown town a building without a road no longer hides all other advice
   assert.ok(a && /no road/.test(a.text));
 });
 
-test('quiet roads only fade; a depot repairs what is 80 road tiles away', () => {
+test('quiet roads only fade; a depot repairs all of them, wherever it stands', () => {
   const world = town();
   const city = world.city!;
   const W = world.map.width;

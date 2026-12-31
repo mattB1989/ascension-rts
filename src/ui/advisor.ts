@@ -17,7 +17,7 @@ import { buildName, landSuits, powerChoice } from './buildGuide.ts';
 import { moodCauses, type Mood } from './mood.ts';
 import type { OverlayKind } from './overlays.ts';
 import { settlers } from './population.ts';
-import { recentRoadWear } from './roadWear.ts';
+import { recentRoadWear, upkeepText } from './roadWear.ts';
 import { nextTier, skillPath } from './skills.ts';
 
 export type AdviceAction = { kind: 'build'; type: string } | { kind: 'trade'; good: GoodId; import: number; export: number } | { kind: 'heat'; overlay: OverlayKind; good?: GoodId } | { kind: 'panel'; panel: string } | { kind: 'goto'; x: number; y: number } | { kind: 'buildAt'; type: string; tx: number; ty: number } | { kind: 'connect'; building: number };
@@ -119,11 +119,13 @@ export function advise(world: World, me: number, mood: Mood = moodCauses(world, 
   // Worn roads.
   if (!unlockProblem(world, me, 'maintenance_depot')) {
     const wear = recentRoadWear(world, me);
-    if (wear.spot) {
+    if (wear.lacks) {
+      const why = `Worn roads slow every truck, so factories and shops run short: yours are at ${Math.round(wear.condition * 100)}% and trucks run at ${Math.round(wear.speed * 100)}% of full speed.`;
       out.push({
-        severity: 2, icon: '🛣', text: `Worn roads: trucks run at ${Math.round(wear.speed * 100)}% of full speed`,
-        why: `Your roads are at ${Math.round(wear.condition * 100)}% on average, and no Maintenance Depot reaches ${wear.unkept} worn tiles. One here would repair ${wear.spot.reaches} of them.`,
-        action: { kind: 'buildAt', type: 'maintenance_depot', tx: wear.spot.tx, ty: wear.spot.ty }, label: 'Build a depot there',
+        severity: wear.speed < 0.8 ? 2 : 1, icon: '🛣', text: upkeepText(wear),
+        ...(wear.lacks === 'depots'
+          ? { why: `${why} A depot helps all your roads, wherever it stands.`, action: { kind: 'build', type: 'maintenance_depot' } as AdviceAction, label: 'Build a depot' }
+          : { why: `${why} Your depots lack workers: people from houses on their roads.`, action: { kind: 'build', type: 'house' } as AdviceAction, label: 'Build houses' }),
       });
     }
   }

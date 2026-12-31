@@ -13,6 +13,7 @@ import type { World } from '../world.ts';
 import { accessIndex, demandFor, dispatch, freight, materialsIn, moveTrucks, OUTPUT_CAP } from './logistics.ts';
 import { RAIL, railsByOwner, updateRail } from './rail.ts';
 import { PIPE, pipesByOwner, updatePipes } from './pipes.ts';
+import { roadsByOwner, updateRoadCare } from './roadCare.ts';
 import { findAccess, searchRoads, updateComponents } from './roads.ts';
 import { add, automated, emptyBudget, get, jobsOf, type PlayerCity, type Stock } from './state.ts';
 import { updateUnlocks } from './unlocks.ts';
@@ -168,7 +169,7 @@ function everySecond(world: World): void {
   updateDiplomacy(world, sec);
   updateMilitary(world);
   updateTreaties(world);
-  roadUpkeep(world, sec);
+  updateRoadCare(world, sec);
   for (const pc of city.players) {
     pc.made = sumLog(pc.madeLog);
     pc.used = sumLog(pc.usedLog);
@@ -761,58 +762,6 @@ function budget(world: World): void {
     pc.credits -= cost;
     pc.year.roads += cost;
   });
-}
-
-/** Roads age; maintenance depots repair the worst roads within their reach. */
-function roadUpkeep(world: World, sec: number): void {
-  const city = world.city!;
-  if (sec % 10 === 0) {
-    for (let i = 0; i < city.road.length; i++) if (city.road[i] && city.condition[i]! > ROAD.ageFloor) city.condition[i] = Math.max(ROAD.ageFloor, city.condition[i]! - ROAD.ageWear);
-  }
-  for (const d of world.buildings) {
-    if (d.type !== 'maintenance_depot' || !d.complete || !d.city) continue;
-    if ((sec + d.id) % ROAD.depotEvery) continue;
-    const c = d.city;
-    const staff = c.workers / (d.def.econ!.jobs?.count ?? 1);
-    if (c.access < 0 || staff <= 0) {
-      c.status = c.access < 0 ? 'No road' : 'No workers';
-      continue;
-    }
-    const tiles: number[] = [];
-    searchRoads(world, c.access, ROAD.depotRadius, (tile) => {
-      if (city.condition[tile]! < 0.98) tiles.push(tile);
-      return false;
-    });
-    tiles.sort((a, b) => city.condition[a]! - city.condition[b]! || a - b);
-    let budget = ROAD.repair * ROAD.depotEvery * staff;
-    for (const t of tiles) {
-      if (budget <= 0) break;
-      const fix = Math.min(budget, 1 - city.condition[t]!, 0.08 * ROAD.depotEvery);
-      city.condition[t] = city.condition[t]! + fix;
-      budget -= fix;
-    }
-    c.served = tiles.length;
-    c.status = tiles.length ? '' : 'All roads in reach are in good repair';
-    c.efficiency = staff;
-  }
-}
-
-let roadOwners: { world: World; version: number; counts: number[] } | null = null;
-
-/** Road tiles per owner, recounted when roads change. */
-export function roadsByOwner(world: World): number[] {
-  const city = world.city!;
-  if (roadOwners && roadOwners.world === world && roadOwners.version === city.roadVersion) return roadOwners.counts;
-  const counts = new Array(world.players.length).fill(0);
-  const near = world.map.nearRegion;
-  for (let i = 0; i < city.road.length; i++) {
-    if (!city.road[i]) continue;
-    const o = city.regionOwner[near[i]!] ?? -1;
-    // Roads on unclaimed land (links between towns) are public: nobody pays their upkeep.
-    if (o >= 0) counts[o]++;
-  }
-  roadOwners = { world, version: city.roadVersion, counts };
-  return counts;
 }
 
 /** Game year (calendar) at the current tick. */

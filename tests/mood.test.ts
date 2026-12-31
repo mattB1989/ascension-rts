@@ -8,7 +8,7 @@ import { advise } from '../src/ui/advisor.ts';
 import { flow } from '../src/ui/flows.ts';
 import { MoodAverage, moodCauses } from '../src/ui/mood.ts';
 import { conditionColor } from '../src/ui/overlays.ts';
-import { depotWork, roadWear } from '../src/ui/roadWear.ts';
+import { roadWear, upkeepText } from '../src/ui/roadWear.ts';
 
 function town(road = 30) {
   const world = createCity({ seed: 7, size: 256, biome: 'temperate', cityStates: 0, nations: 0 });
@@ -40,41 +40,30 @@ test('the causes of unhappiness add up to the happiness the game shows', () => {
   assert.ok(m.causes.every((c, i) => !i || c.points >= m.causes[i - 1]!.points), 'worst first');
 });
 
-test('worn roads out of reach of a depot are reported with a place for one, until it is built', () => {
+test('too little road upkeep is reported, with a depot, or workers, as the answer', () => {
   const { world, put } = town(40);
   const city = world.city!;
-  assert.equal(roadWear(world, 0).spot, null);
+  const hall = world.buildings[0]!;
+  assert.equal(roadWear(world, 0).lacks, null, 'a few streets need no depot');
+  world.step([{ kind: 'road', player: 0, tiles: [...Array(40).keys()].map((k) => [hall.tx + k, hall.ty + 9] as [number, number]) }]);
+  delete world.city!.players[0]!.roadTiles;
   for (let i = 0; i < city.road.length; i++) if (city.road[i]) city.condition[i] = 0.2;
   const r = roadWear(world, 0);
-  assert.ok(r.spot && r.spot.reaches >= 25 && city.road[r.spot.ty * world.map.width + r.spot.tx]);
+  assert.equal(r.lacks, 'depots');
+  assert.equal(upkeepText(r), 'Road upkeep 0%: 0 depots, you need 1');
   assert.ok(Math.abs(r.speed - 0.56) < 0.01);
   const a = advise(world, 0).find((x) => x.icon === '🛣')!;
-  assert.ok(a.action?.kind === 'buildAt' && a.action.type === 'maintenance_depot');
-  put('maintenance_depot');
-  assert.equal(roadWear(world, 0).spot, null);
+  assert.ok(a.action?.kind === 'build' && a.action.type === 'maintenance_depot');
+  const depot = put('maintenance_depot');
+  depot.complete = false;
+  assert.equal(roadWear(world, 0).lacks, null, 'one is on its way');
+  depot.complete = true;
+  assert.equal(roadWear(world, 0).lacks, 'workers');
+  depot.city!.workers = 6;
+  assert.equal(roadWear(world, 0).lacks, null);
 });
 
-test('a depot mends its roads in about the time it says, and the map shows it on the way', () => {
-  const { world, put } = town(40);
-  const city = world.city!;
-  const depot = put('maintenance_depot');
-  const homes = [0, 1, 2, 3, 4].map(() => put('house'));
-  const live = (seconds: number) => {
-    for (let i = 0; i < 15 * seconds; i++) {
-      for (const h of homes) h.city!.residents = 8;
-      world.step();
-    }
-  };
-  live(5);
-  for (let i = 0; i < city.road.length; i++) if (city.road[i]) city.condition[i] = 0.2;
-  const { years } = depotWork(world, depot);
-  assert.equal(depot.city!.workers, 6);
-  assert.ok(years !== null && years > 0);
-  live((years * 120) / 2);
-  const half = depotWork(world, depot).condition;
-  assert.ok(half > 0.45 && half < 0.75, `halfway: ${half}`);
-  live((years * 120) / 2 + 5);
-  assert.ok(depotWork(world, depot).condition > 0.93);
+test('the road map goes from red to green', () => {
   const [red, amber, green] = [conditionColor(0.2), conditionColor(0.5), conditionColor(1)];
   assert.ok(red[1] < amber[1] && amber[0] > 200 && green[0] < 100);
 });

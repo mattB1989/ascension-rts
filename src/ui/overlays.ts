@@ -2,7 +2,7 @@
 // RGBA texel per tile (alpha 0 = leave the ground alone).
 
 import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
-import { POLLUTION_RADIUS, ROAD } from '../data/city.ts';
+import { POLLUTION_RADIUS } from '../data/city.ts';
 import type { BuildingDef, ServiceKind } from '../data/types.ts';
 import { cityPlacementProblem, landYield } from '../sim/city/place.ts';
 import { searchRoads } from '../sim/city/roads.ts';
@@ -15,7 +15,7 @@ export type OverlayKind = 'land' | 'roads' | 'water' | 'power' | 'market' | 'pol
 
 export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; legend: string }> = [
   { id: 'land', icon: '🌾', name: 'Land', legend: 'Green: fertile farmland. Brown: ore, grey: stone, black: oil, teal: rare earths, yellow-green: uranium deposits.' },
-  { id: 'roads', icon: '🛣', name: 'Roads', legend: 'Red: ruined, amber: half worn, green: good. Blue edges: roads a Maintenance Depot looks after (30 tiles). It mends the worst first, so they all turn slowly together.' },
+  { id: 'roads', icon: '🛣', name: 'Roads', legend: 'Red: ruined, amber: half worn, green: good. All your Maintenance Depots (blue) together keep up all your roads; busy roads wear most.' },
   { id: 'water', icon: '💧', name: 'Water', legend: 'Blue: reached by a water tower. Houses: blue with water, red without.' },
   { id: 'power', icon: '⚡', name: 'Power', legend: 'Yellow: powered. Red: needs power and has none.' },
   { id: 'market', icon: '🛒', name: 'Market', legend: 'Orange: within a market\'s reach. Houses: green fed, red not.' },
@@ -211,8 +211,6 @@ export function computeOverlay(world: World, kind: OverlayKind, viewer: number, 
 
   if (kind === 'roads') {
     const city = world.city!;
-    const kept = new Set<number>();
-    for (const d of mine) if (d.type === 'maintenance_depot' && d.complete && d.city!.access >= 0) searchRoads(world, d.city!.access, ROAD.depotRadius, (t) => (kept.add(t), false));
     for (let i = 0; i < n; i++) {
       if (!city.road[i]) continue;
       const [r, g, b] = conditionColor(city.condition[i]!);
@@ -222,7 +220,6 @@ export function computeOverlay(world: World, kind: OverlayKind, viewer: number, 
         if (x < 0 || y < 0 || x >= map.width || y >= map.height) continue;
         const j = y * map.width + x;
         if (j === i) put(j, r, g, b, 235);
-        else if (!city.road[j] && kept.has(i)) put(j, 70, 150, 255, 120);
         else if (out[j * 4 + 3]! === 0) put(j, r, g, b, 90);
       }
     }

@@ -20,7 +20,7 @@ import { hasTreaty, opinionOf } from '../sim/city/treaties.ts';
 import { spyStep } from './spies.ts';
 import { policyStep } from './policyBot.ts';
 import { DIPLO, marketOf, purchasePrice, relationsOf } from '../sim/city/diplomacy.ts';
-import { roadsByOwner } from '../sim/city/economy.ts';
+import { roadCare, roadsByOwner } from '../sim/city/roadCare.ts';
 import { buyPrice } from '../sim/city/trade.ts';
 import type { World } from '../sim/world.ts';
 
@@ -812,7 +812,7 @@ function townStep(world: World, bot: BotState): Command[] {
     [!has('clinic') && pc.population[1] >= 30, 'clinic'],
     [bot.nation && !has('barracks') && pop >= 120, 'barracks'],
     [bot.nation && !has('vehicle_factory') && has('barracks') > 0 && pop >= 300 && has('oil_refinery') > 0, 'vehicle_factory'],
-    [has('maintenance_depot') * 300 < roadsByOwner(world)[p]! && roadsByOwner(world)[p]! > 150, 'maintenance_depot'],
+    [roadsByOwner(world)[p]! > 150 && has('maintenance_depot') < roadCare(world, p).needed, 'maintenance_depot'],
     // Towards the Digital age, and what it brings.
     [pc.age >= 1 && !has('data_exchange'), 'data_exchange'],
     [pc.age >= 1 && !has('electronics_plant') && has('oil_refinery') > 0, 'electronics_plant'],

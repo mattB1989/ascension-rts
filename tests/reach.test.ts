@@ -87,6 +87,6 @@ test('every building in the palette can be previewed, even off the edge of the m
       for (const [x, y] of [[-3, -3], [254, 254]] as const) assert.ok(reachPreview(world, type as BuildingTypeId, 0, x, y, null)!.note);
     }
   }
-  for (const type of ['water_tower', 'market', 'maintenance_depot', 'supply_depot', 'gun_turret', 'quarry']) assert.ok(reachOf(world, type, 0), type);
-  for (const type of ['road', 'house', 'warehouse']) assert.equal(reachOf(world, type, 0), null, type);
+  for (const type of ['water_tower', 'market', 'supply_depot', 'gun_turret', 'quarry']) assert.ok(reachOf(world, type, 0), type);
+  for (const type of ['road', 'house', 'warehouse', 'maintenance_depot']) assert.equal(reachOf(world, type, 0), null, type);
 });

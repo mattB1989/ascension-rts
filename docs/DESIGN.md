@@ -142,8 +142,8 @@ population tops out.
 | **Launch site, Space Elevator** | Orbital goods | Space | Space Elevator is also the wonder |
 
 - **Condition:** every segment has condition 0–100%. It wears with traffic and age and
-  under combat. Below 50% it gets slower; at 0% it closes. A **Maintenance Depot** repairs
-  segments in its area automatically if your budget allows it. Upkeep in credits per segment.
+  under combat. Below 50% it gets slower; at 0% it closes. **Maintenance Depots**
+  together keep up all of a nation's roads, at a level that falls when there are too few. Upkeep in credits per segment.
 - **Logistics:** buildings post supply and demand. Every second (sim time) a matcher assigns
   loads from the nearest supplier by travel time over the networks, through **Warehouses**
   that buffer and redistribute. A truck carries 10 units, a train 200, a ship 400.

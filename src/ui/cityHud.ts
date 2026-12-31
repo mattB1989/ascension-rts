@@ -46,7 +46,7 @@ import { MoodAverage, moodCauses, type Mood } from './mood.ts';
 import { nextTier, skillPath } from './skills.ts';
 import { countOf, depositsSeen, landTypes, overlayTypes, owned, relatedTypes } from './finder.ts';
 import type { FoundBuilding } from '../render/findPins.ts';
-import { depotWork, recentRoadWear } from './roadWear.ts';
+import { recentRoadWear, upkeepText } from './roadWear.ts';
 import { CARD, economyGraph } from './economyGraph.ts';
 import { goodPage, jobsAnswer, moneyAnswer, peopleAnswer, powerAnswer, powerSources, runningBalance, storageAnswer, storesOf, understaffed, type Answer, type GoodUse } from './answers.ts';
 import { CHART, curveSvg, LINE, readCurve, recent, smooth, yearsOf, type CurveChart } from './curves.ts';
@@ -996,9 +996,9 @@ export class CityHud {
       this.onProblems(this.problems);
       this.mood = this.moods.update(this.world, this.game.humanPlayer);
       // Said once; the guide card keeps saying it while there is room.
-      if (!this.wornTold && this.world.tick % 150 < 15 && !unlockProblem(this.world, this.game.humanPlayer, 'maintenance_depot') && recentRoadWear(this.world, this.game.humanPlayer).spot) {
+      if (!this.wornTold && this.world.tick % 150 < 15 && !unlockProblem(this.world, this.game.humanPlayer, 'maintenance_depot') && recentRoadWear(this.world, this.game.humanPlayer).lacks === 'depots') {
         this.wornTold = true;
-        this.toast('🛣 Your roads are wearing out and slow your trucks: see 📊 for where to put a Maintenance Depot');
+        this.toast('🛣 Your roads are wearing out and slow your trucks: a Maintenance Depot, anywhere on them, helps all of them (see 📊)');
       }
     }
     this.renderTop();
@@ -1306,13 +1306,13 @@ export class CityHud {
       <div class="eco-problems">${this.roadsHtml()}${this.problemsHtml(6) || '<p class="muted">✓ No bottlenecks right now.</p>'}</div>`;
   }
 
-  /** The state of your roads, and where a Maintenance Depot would help. */
+  /** How well your roads are kept up, and what it takes. */
   private roadsHtml(): string {
     const r = recentRoadWear(this.world, this.game.humanPlayer);
     if (!r.tiles) return '';
     const map = '<button class="mini" data-action="heat" data-arg="roads">🗺 Map</button>';
-    const depot = r.spot ? `<button class="mini" data-action="build-at" data-arg="maintenance_depot,${r.spot.tx},${r.spot.ty}">Build a depot there</button>` : '';
-    return `<div class="advice sev${r.spot ? 2 : 1}"><div class="advice-head"><span>🛣</span><b>Roads: ${Math.round(r.condition * 100)}% condition, trucks at ${Math.round(r.speed * 100)}% speed</b>${map}${depot}</div>${r.spot ? `<div class="muted">No Maintenance Depot reaches ${r.unkept} worn tiles. One there would repair ${r.spot.reaches} of them.</div>` : ''}</div>`;
+    const depot = r.lacks === 'depots' ? '<button class="mini" data-action="build" data-arg="maintenance_depot">Build a depot</button>' : '';
+    return `<div class="advice sev${r.lacks ? 2 : 1}"><div class="advice-head"><span>🛣</span><b>${upkeepText(r)}</b>${map}${depot}</div><div class="muted">Roads at ${Math.round(r.condition * 100)}% condition: trucks run at ${Math.round(r.speed * 100)}% speed.</div></div>`;
   }
 
   /** What takes happiness away, worst first, with the map that shows it and what helps. */
@@ -1611,9 +1611,8 @@ export class CityHud {
       }
     }
     if (b.type === 'maintenance_depot' && b.complete) {
-      const work = depotWork(this.world, b);
-      const when = work.condition > 0.95 ? 'in good repair' : work.years === null ? 'wearing out faster than it can repair' : `in good repair in ${yearsText(work.years)}, if no other depot helps`;
-      rows.push(`<div>🛣 ${work.tiles} road tiles in reach: ${Math.round(work.condition * 100)}% condition, ${when} <button class="mini wide" data-action="heat" data-arg="roads">🗺 Map</button></div>`);
+      const r = recentRoadWear(this.world, this.game.humanPlayer);
+      if (own) rows.push(`<div>🛣 ${upkeepText(r)}. All your roads: ${Math.round(r.condition * 100)}% condition <button class="mini wide" data-action="heat" data-arg="roads">🗺 Map</button></div>`);
     }
     const stuck = own ? this.problems.find((p) => p.building === b.id) : undefined;
     if (stuck) rows.push(`<div class="info-problem">❗ ${esc(stuck.text)}</div><div class="muted">${esc(stuck.fix)}</div>`);

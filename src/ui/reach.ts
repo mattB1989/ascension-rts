@@ -3,7 +3,7 @@
 // so theirs is a band that follows them; smoke, supply and guns reach in a circle.
 
 import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
-import { POLLUTION_RADIUS, ROAD } from '../data/city.ts';
+import { POLLUTION_RADIUS } from '../data/city.ts';
 import { buildingGroup, type BuildingDef } from '../data/types.ts';
 import { maxRange, weaponsOf } from '../data/weapons.ts';
 import { ENERGY } from '../sim/city/energy.ts';
@@ -27,7 +27,7 @@ const SMOKE: RGB = [255, 110, 40];
 const RED: RGB = [255, 60, 50];
 const CYAN: RGB = [80, 230, 240];
 
-type Use = 'service' | 'depot' | 'hub' | 'pollution' | 'meltdown' | 'supply' | 'guard' | 'shield' | 'guns';
+type Use = 'service' | 'hub' | 'pollution' | 'meltdown' | 'supply' | 'guard' | 'shield' | 'guns';
 
 export interface Reach {
   use: Use;
@@ -44,8 +44,6 @@ export function reachOf(world: World, type: string, player: number): Reach | nul
   const e = def.econ;
   if (e?.service) return { use: 'service', along: 'roads', radius: e.service.radius, color: YELLOW };
   switch (type) {
-    case 'maintenance_depot':
-      return { use: 'depot', along: 'roads', radius: ROAD.depotRadius, color: BLUE };
     case 'rail_station':
     case 'river_dock':
       return { use: 'hub', along: 'roads', radius: RAIL.reach, color: BLUE };
@@ -125,10 +123,6 @@ export function reachPreview(world: World, type: BuildingTypeId, viewer: number,
       }
       return false;
     });
-    if (reach.use === 'depot') {
-      const worn = order.filter((i) => world.city!.condition[i]! < 0.7).length;
-      return done(`Keeps up ${plural(order.length, 'road tile')} from here${worn ? `, ${worn} of them worn` : ''}.`);
-    }
     const at = new Map<number, Building[]>();
     for (const b of mine) {
       if (b.city!.access < 0) continue;

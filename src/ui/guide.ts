@@ -12,7 +12,7 @@ import { nextAge } from '../sim/city/ages.ts';
 import { buildPrice } from '../sim/city/place.ts';
 import { roadProblem } from '../sim/city/roads.ts';
 import { get } from '../sim/city/state.ts';
-import { roadsByOwner } from '../sim/city/economy.ts';
+import { roadsByOwner } from '../sim/city/roadCare.ts';
 import { unlockPath } from '../sim/city/unlocks.ts';
 import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
 import type { Building } from '../sim/types.ts';

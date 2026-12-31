@@ -44,7 +44,8 @@ original **Twin Shores** skirmish.
   to an amount and export everything above another; cargo ships sail in from the map edge; world
   prices drift. Ports only go where ships can reach. Without a port, the same rules trade
   overland through the Town Hall, buying at 40% more and selling at 30% less. A Hydro Plant gives power on rivers without oil. Roads wear with traffic (quiet ones only
-  fade a little); a Maintenance Depot repairs those within 90 road tiles. What you import goes to a warehouse when the
+  fade a little). Your Maintenance Depots together keep up all your roads, wherever they stand: 📊 shows the level
+  ("Road upkeep 72%: 2 depots, you need 3"). With too few, every road settles in a worse state and all trucks slow down. What you import goes to a warehouse when the
   Town Hall is full.
 - **Railways (E4)**: drag track like roads (it crosses roads, and water on road bridges). Rail
   Stations on a line are warehouses with a train: it carries 60 units at a time to stations
@@ -180,8 +181,8 @@ original **Twin Shores** skirmish.
   out, aircraft land to refuel, and both set out again until you give another order.
 - **Information**: click anything to see what it needs and why it isn't working; ❗ pins mark buildings that have
   stopped (red) or can't keep up, with goods piling up (amber), and the guide card lists them with the fix;
-  a strip shows your stocks with a red ▼ less made than needed (hungry homes count), a green ● in balance or a blue ▲ made faster than used, and warns when one runs out within 5 years; 😊 opens what makes people unhappy, cause by cause, with the overlay that shows each and what helps; worn roads are
-  reported with the best place for a Maintenance Depot; 📊 draws the economy as a
+  a strip shows your stocks with a red ▼ less made than needed (hungry homes count), a green ● in balance or a blue ▲ made faster than used, and warns when one runs out within 5 years; 😊 opens what makes people unhappy, cause by cause, with the overlay that shows each and what helps; too little road upkeep is
+  reported, with how many Maintenance Depots it takes; 📊 draws the economy as a
   flow chart (primary, secondary, tertiary, people) with short links in red, balanced ones in green, surpluses in blue and missing buildings marked; 📦 goods made
   and used, ₡ budget and tax rate; 👥 people / places in your houses and 👷 jobs filled / jobs in the top bar, with a warning when you add houses while many stand empty; pause and 1× / 2× / 4× / 8× speed (the top bar wraps in a narrow window, so every button stays in reach); saves (and an autosave
   every game year) stay in the browser.

@@ -383,6 +383,8 @@ export function moveTrucks(world: World): void {
     if (Math.floor(next) !== Math.floor(t.pos)) {
       const tile = t.path[Math.floor(next)]!;
       city.condition[tile] = Math.max(0, city.condition[tile]! - ROAD.truckWear);
+      const pc = city.players[t.owner]!;
+      pc.roadWorn = (pc.roadWorn ?? 0) + ROAD.truckWear;
     }
     t.pos = next;
     if (t.pos < last) continue;

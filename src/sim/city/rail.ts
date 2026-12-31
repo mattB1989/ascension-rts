@@ -163,7 +163,6 @@ function updateWants(world: World, idx: Map<number, Building[]>, demand: (b: Bui
     if (!isHub(s) || !s.complete || !s.city) continue;
     const c = s.city;
     const wants: Stock = {};
-    if (s.type === 'rail_station') c.rail = railAccess(world, s);
     if (c.access >= 0) {
       searchRoads(world, c.access, RAIL.reach, (tile) => {
         const list = idx.get(tile);

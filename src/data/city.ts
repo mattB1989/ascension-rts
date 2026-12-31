@@ -22,7 +22,7 @@ export const CITY_BUILDINGS = {
     ...common, id: 'regional_office', name: 'Regional Office', category: 'core', requires: [], buildTime: 40, hp: 2000, size: [3, 3],
     placement: 'land', vision: 10, garrison: 4,
     econ: { credits: 2500, materials: { lumber: 30, concrete: 20 }, upkeep: 150, jobs: { tier: 0, count: 4 } },
-    description: 'Claims an unclaimed region next to yours once built. Place it inside that region and connect it by road.',
+    description: 'Claims an unclaimed region next to yours once built. Place it inside that region, connected by road, or touching track that leads to a finished Rail Station of yours: builders then come by rail.',
   },
   maintenance_depot: {
     ...common, id: 'maintenance_depot', name: 'Maintenance Depot', category: 'logistics', requires: [], buildTime: 20, hp: 1000, size: [3, 2],
@@ -46,7 +46,7 @@ export const CITY_BUILDINGS = {
     ...common, id: 'rail_station', name: 'Rail Station', category: 'logistics', requires: [], buildTime: 35, hp: 1500, size: [4, 2],
     placement: 'land', vision: 6,
     econ: { credits: 2000, materials: { lumber: 20, concrete: 20, steel: 20 }, upkeep: 160, jobs: { tier: 0, count: 6 }, storage: 300, trucks: 3, trains: 1 },
-    description: 'A warehouse on the railway: its train carries 60 units at a time, fast, to other stations on the same line whose surroundings need them. Trucks bring it what the other stations want. Must touch a railway and a road.',
+    description: 'A warehouse on the railway: its train carries 60 units at a time, fast, to other stations on the same line whose surroundings need them. Trucks bring it what the other stations want. Stations also join the towns they stand in: workers, power and water are shared along the track as if by road. Must touch a railway; without a road it still counts as connected, but serves nobody.',
   },
   river_dock: {
     ...common, id: 'river_dock', name: 'River Dock', category: 'logistics', requires: [], buildTime: 30, hp: 1200, size: [3, 3],

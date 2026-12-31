@@ -1697,7 +1697,7 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
     if (r) {
       const offers = [r.fertile ? `🌾 ${r.fertile} fertile` : '', r.forest ? `🌲 ${r.forest} forest` : '', r.ore ? `⛏ ore` : '', r.stone ? `🪨 stone` : '', r.oil ? `🛢 oil` : '', r.rare ? `🧲 rare earths` : '', r.uranium ? `☢ uranium` : '', r.coast ? '🌊 coast' : '', r.river ? '〰 river' : ''].filter(Boolean);
       lines.push(`<div class="muted">${offers.join(' · ')}</div>`);
-      if (owner === -1) lines.push(`<div class="muted">Build a Regional Office here (connected by road) to claim it.</div>`);
+      if (owner === -1) lines.push(`<div class="muted">Build a Regional Office here to claim it, connected by road, or beside track from a Rail Station of yours.</div>`);
     }
     const users = this.findButtons(landTypes(this.world, i));
     if (users) lines.push(`<div class="find-row"><span class="muted">Yours that live off this</span>${users}</div>`);
@@ -1782,7 +1782,7 @@ ${esc(why)}` : ''}">${esc(TREATIES[k].name)}</button>`;
       const op = Math.round(rel.opinion[me] ?? 0);
       const dep = dependence(w, p.id, me);
       // Connected if one of our storage buildings shares a road network with their town hall.
-      const connected = !!hall?.city && hall.city.access >= 0 && mine.some((b) => b.city!.comp === hall.city!.comp);
+      const connected = !!hall?.city && hall.city.access >= 0 && mine.some((b) => w.city!.comp[b.city!.access] === w.city!.comp[hall.city!.access]);
       const color = '#' + p.color.toString(16).padStart(6, '0');
       const price = purchasePrice(w, p.id);
       const offer = rel.offer === me;

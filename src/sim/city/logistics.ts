@@ -17,6 +17,7 @@ import { exportDemand } from './trade.ts';
 import { dealFor, marketOf, settle, stateOffers, stateWants, theyCharge, theyPay } from './diplomacy.ts';
 import { canTrade } from './treaties.ts';
 import { RAIL, stationDemand } from './rail.ts';
+import { railSpeed, railTrip } from './railLinks.ts';
 
 /** Inputs a factory keeps on hand: this many production cycles. */
 const INPUT_CYCLES = 4;
@@ -224,23 +225,23 @@ function dispatchCrews(world: World, home: Building, idx: Map<number, Building[]
   const c = home.city!;
   const e = home.def.econ!;
   if ((e.crews ?? 0) <= c.crewsOut || c.access < 0) return;
+  const wanted = (b: Building) => !b.complete && b.owner === home.owner && b.type !== 'house' && !!b.city && (assigned.get(b.id) ?? 0) < MAX_CREWS_PER_SITE && materialsIn(b);
   let site: Building | null = null;
   const end = searchRoads(world, c.access, MAX_TRIP, (tile) => {
-    const list = idx.get(tile);
-    if (!list) return false;
-    for (const b of list) {
-      if (b.complete || b.owner !== home.owner || b.type === 'house' || !b.city) continue;
-      if ((assigned.get(b.id) ?? 0) >= MAX_CREWS_PER_SITE) continue;
-      if (!materialsIn(b)) continue;
-      site = b;
-      return true;
-    }
-    return false;
+    site = idx.get(tile)?.find(wanted) ?? null;
+    return !!site;
   });
-  if (!site) return;
+  let path: number[] | null = null;
+  if (site) path = pathTo(world, end);
+  else if (world.city!.railCount && world.buildings.some((b) => wanted(b) && b.city!.comp === c.comp)) {
+    // None by road: by rail, for a site on the same joined-up network.
+    const trip = railTrip(world, home, idx, MAX_TRIP, (b) => wanted(b) && b.city!.comp === c.comp);
+    if (trip) ({ site, path } = trip);
+  }
+  if (!site || !path) return;
   const s = site as Building;
   assigned.set(s.id, (assigned.get(s.id) ?? 0) + 1);
-  newTruck(world, home, 'crew', pathTo(world, end), s.id, null, 0);
+  newTruck(world, home, 'crew', path, s.id, null, 0);
 }
 
 export function materialsIn(b: Building): boolean {
@@ -278,7 +279,7 @@ export function freight(world: World): void {
   const stores = world.buildings.filter((b) => b.complete && b.city && b.type !== 'house' && (b.def.econ?.storage || b.def.econ?.recipe));
   for (const b of world.buildings) {
     const c = b.city;
-    if (!c || b.type === 'house' || c.access < 0 || world.players[b.owner]?.role === 'cityState') continue;
+    if (!c || b.type === 'house' || (c.access < 0 && !c.comp) || world.players[b.owner]?.role === 'cityState') continue;
     const e = b.def.econ;
     if (!e) continue;
     // What it is short of, and how much it would take.
@@ -365,13 +366,13 @@ export function moveTrucks(world: World): void {
       continue;
     }
     const last = t.path.length - 1;
-    // Worn roads slow trucks down.
+    // Worn roads slow trucks down. Crews may ride the rails for part of their way.
     const here = t.path[Math.min(last, Math.floor(t.pos))]!;
-    const step = base * (ROAD.worstSpeed + (1 - ROAD.worstSpeed) * city.condition[here]!);
+    const step = t.kind === 'crew' && !city.road[here] && city.rail[here] ? railSpeed(world, here) * DT : base * (ROAD.worstSpeed + (1 - ROAD.worstSpeed) * city.condition[here]!);
     const next = Math.min(last, t.pos + step);
-    // A road taken away under the truck: it gives up and its cargo goes back home.
+    // A road (or a crew's track) taken away under the truck: it gives up and its cargo goes back home.
     const k = Math.min(last, Math.ceil(next));
-    if (!city.road[t.path[k]!]) {
+    if (!city.road[t.path[k]!] && !(t.kind === 'crew' && city.rail[t.path[k]!])) {
       if (t.phase === 'out' && t.good) {
         const dest = world.getBuilding(t.to);
         if (dest?.city) add(dest.city.incoming, t.good, -t.amount);
@@ -382,9 +383,11 @@ export function moveTrucks(world: World): void {
     // Every truck wears the road it drives onto.
     if (Math.floor(next) !== Math.floor(t.pos)) {
       const tile = t.path[Math.floor(next)]!;
-      city.condition[tile] = Math.max(0, city.condition[tile]! - ROAD.truckWear);
-      const pc = city.players[t.owner]!;
-      pc.roadWorn = (pc.roadWorn ?? 0) + ROAD.truckWear;
+      if (city.road[tile]) {
+        city.condition[tile] = Math.max(0, city.condition[tile]! - ROAD.truckWear);
+        const pc = city.players[t.owner]!;
+        pc.roadWorn = (pc.roadWorn ?? 0) + ROAD.truckWear;
+      }
     }
     t.pos = next;
     if (t.pos < last) continue;

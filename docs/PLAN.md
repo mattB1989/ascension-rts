@@ -120,6 +120,11 @@ settles at 70% + 30% x level, and mending pulls worn tiles there faster the high
 when depots are short. Truck speed follows condition as before; there is no other penalty. Rivals play by the same
 rules and order the depots they need (before: one per 300 tiles).
 
+**Rail as a full link** (`src/sim/city/railLinks.ts`). A nation's finished stations on connected track join the road
+networks they stand on (`city.comp` gets one id, worked out each second), so workers, power and water cross; offices
+and stations beside such track need no road. Crews make one trip by road and rail, changing at finished stations;
+goods still go by train, and materials for a site without a road by paid freight. Rivals still expand by road only.
+
 **Pages behind the top bar.** Each figure leads to a page of the same shape: answer and buttons (`src/ui/answers.ts`),
 curves (`src/ui/curves.ts`), details, map. The curves come from `src/sim/city/trends.ts`: a point every 5 game
 seconds for ten years, for the player only; nothing in the simulation reads it, so balance is unchanged.

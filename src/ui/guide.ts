@@ -233,7 +233,7 @@ function toBuy(world: World, me: number, materials: Partial<Record<GoodId, numbe
 
 /** One building that no road reaches yet, if any. */
 function unconnected(world: World, me: number): Building | undefined {
-  return world.buildings.find((b) => b.owner === me && b.city && b.type !== 'town_hall' && b.city.access < 0);
+  return world.buildings.find((b) => b.owner === me && b.city && b.type !== 'town_hall' && b.city.access < 0 && !b.city.comp);
 }
 
 /** `skipped`: titles of steps the player chose to pass over. */

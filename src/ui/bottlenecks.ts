@@ -60,7 +60,7 @@ function blockage(world: World, b: Building): Found | null {
   const name = b.def.name;
   const mine = (type: string) => world.buildings.some((o) => o.owner === b.owner && o.type === type && o.complete);
   if (!s) return null;
-  if (s.startsWith('No road') || s.startsWith('Cut off')) return { icon: '🛣', stopped: true, over: OVER.stopped, text: `${name}: no road to your town`, fix: 'Draw a road (R) from it to the road by your Town Hall.' };
+  if (s.startsWith('No road') || s.startsWith('Cut off')) return { icon: '🛣', stopped: true, over: OVER.stopped, text: `${name}: no road to your town`, fix: 'Draw a road (R) from it to the road by your Town Hall, or link the two with track and Rail Stations.' };
   if (!b.complete) {
     if (s.startsWith('Waiting for a crew')) return { icon: '🚧', stopped: false, over: OVER.site, text: `${name} site: waiting for builders`, fix: 'All your crews are busy: a Construction Office adds three.' };
     if (s.startsWith('Waiting for')) return { icon: '🚧', stopped: false, over: OVER.site, text: `${name} site: ${s.charAt(0).toLowerCase()}${s.slice(1)}`, fix: 'If you have the goods, your trucks are busy: a Warehouse nearby adds more. If not, make or import them.' };

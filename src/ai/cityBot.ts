@@ -548,7 +548,7 @@ function townStep(world: World, bot: BotState): Command[] {
     const th = hall(world, p);
     const home = th?.city && th.city.access >= 0 ? world.city!.comp[th.city.access]! : 0;
     const tries = (bot.linkTries ??= []);
-    const cut = home ? world.buildings.find((b) => b.owner === p && b.city && b.city.access >= 0 && b.city.comp !== home && (tries.find((t) => t[0] === b.id)?.[1] ?? 0) < 3) : undefined;
+    const cut = home ? world.buildings.find((b) => b.owner === p && b.city && b.city.access >= 0 && world.city!.comp[b.city.access] !== home && (tries.find((t) => t[0] === b.id)?.[1] ?? 0) < 3) : undefined;
     if (cut) {
       const a = cut.city!.access;
       const W = world.map.width;

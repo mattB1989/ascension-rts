@@ -214,12 +214,12 @@ export function advise(world: World, me: number, mood: Mood = moodCauses(world, 
     const maker = MAKER[g];
     out.push({ severity: n >= 3 ? 2 : 1, icon: '🚧', text: `${n} building site${n > 1 ? 's' : ''} short of ${GOODS[g].name.toLowerCase()}`, why: maker ? `More ${GOODS[g].name.toLowerCase()}: another ${maker.replace('_', ' ')} (and what feeds it), or import it at the Trade Port.` : 'Import it at the Trade Port.', action: maker ? { kind: 'build', type: maker } : { kind: 'panel', panel: 'trade' }, label: maker ? `Build ${maker.replace('_', ' ')}` : 'Trade' });
   }
-  const roadless = mine.filter((b) => b.city && b.type !== 'town_hall' && b.city.access < 0);
+  const roadless = mine.filter((b) => b.city && b.type !== 'town_hall' && b.city.access < 0 && !b.city.comp);
   if (roadless.length) {
     const names = [...new Set(roadless.map((b) => b.def.name))];
     out.push({ severity: 2, icon: '🛣', text: roadless.length > 1 ? `${roadless.length} buildings have no road` : `Your ${names[0]} has no road`, why: `${roadless.length > 1 ? `${names.join(', ')}: n` : 'N'}othing can reach them until a road runs along their edge.${roadless.length > 1 ? ' The button does one at a time.' : ''}`, action: { kind: 'connect', building: roadless[0]!.id }, label: '✨ Lay the road' });
   }
-  if (mine.some((b) => !b.complete && b.city?.status.startsWith('Cut off'))) out.push({ severity: 2, icon: '🛣', text: 'A building site is cut off from your roads', why: 'Connect its road to the Town Hall (or a warehouse) so trucks and crews can reach it.' });
+  if (mine.some((b) => !b.complete && b.city?.status.startsWith('Cut off'))) out.push({ severity: 2, icon: '🛣', text: 'A building site is cut off from your roads', why: 'Connect its road to the Town Hall (or a warehouse), or join both ends by track between two Rail Stations, so trucks and crews can reach it.' });
 
   // Skilled people: they come with better houses, not with a hiring button.
   if (pc.age >= 1) {

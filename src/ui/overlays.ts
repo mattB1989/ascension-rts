@@ -288,9 +288,12 @@ export function computeOverlay(world: World, kind: OverlayKind, viewer: number, 
       else if (needs) b.city!.powered ? paintBuilding(b.tx, b.ty, b.w, b.h, 255, 220, 80, 170) : paintBuilding(b.tx, b.ty, b.w, b.h, 240, 60, 50);
     }
     // Road networks that carry power.
-    const powered = new Set<number>();
-    for (const b of mine) if ((b.def.econ?.power ?? 0) < 0 && b.city!.powerOut > 0 && b.city!.comp) powered.add(b.city!.comp);
+    const lit = new Set<number>();
+    for (const b of mine) if ((b.def.econ?.power ?? 0) < 0 && b.city!.powerOut > 0 && b.city!.comp) lit.add(b.city!.comp);
     const city = world.city!;
+    // Rail links join road networks: every one whose buildings share the power.
+    const powered = new Set<number>();
+    for (const b of mine) if (b.city!.access >= 0 && lit.has(b.city!.comp)) powered.add(city.comp[b.city!.access]!);
     for (let i = 0; i < n; i++) if (city.road[i] && powered.has(city.comp[i]!)) band(i, 255, 220, 60, 110);
     return { tiles: out, marks };
   }

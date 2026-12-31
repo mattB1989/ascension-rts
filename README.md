@@ -39,7 +39,9 @@ original **Twin Shores** skirmish.
   cement, iron and steel, oil wells, refinery, goods factory; warehouses; oil power plants;
   pumping stations and water towers; markets, police, clinics, schools. Power and water reach
   buildings along the roads. Pollution, happiness, taxes and upkeep.
-- **Regions**: a Regional Office claims a neighbouring region.
+- **Regions**: a Regional Office claims a neighbouring region. Link it by road, or by rail: a Rail Station at home,
+  track into the free region, and the office touching the track; builders ride there by train. A second station there,
+  once the region is yours, joins its streets to home: workers, power and water are shared, no road needed.
 - **Overseas trade (E4)**: a Trade Port on a coast that reaches the open sea; per good, import up
   to an amount and export everything above another; cargo ships sail in from the map edge; world
   prices drift. Ports only go where ships can reach. Without a port, the same rules trade

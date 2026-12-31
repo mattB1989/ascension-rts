@@ -13,6 +13,7 @@ import type { World } from '../world.ts';
 import { accessIndex, demandFor, dispatch, freight, materialsIn, moveTrucks, OUTPUT_CAP } from './logistics.ts';
 import { RAIL, railsByOwner, updateRail } from './rail.ts';
 import { PIPE, pipesByOwner, updatePipes } from './pipes.ts';
+import { joinNetworks, railSide } from './railLinks.ts';
 import { roadsByOwner, updateRoadCare } from './roadCare.ts';
 import { findAccess, searchRoads, updateComponents } from './roads.ts';
 import { add, automated, emptyBudget, get, jobsOf, type PlayerCity, type Stock } from './state.ts';
@@ -146,6 +147,7 @@ function everySecond(world: World): void {
     c.access = findAccess(world, b);
     c.comp = c.access >= 0 ? city.comp[c.access]! : 0;
   }
+  joinNetworks(world);
   for (const pc of city.players) {
     pc.madeLog.push({});
     pc.usedLog.push({});
@@ -473,7 +475,7 @@ function production(world: World): void {
       continue;
     }
     if (!e.recipe) {
-      if (!e.service) c.status = c.access < 0 && b.type !== 'house' ? 'No road' : '';
+      if (!e.service) c.status = c.access < 0 && !c.comp && b.type !== 'house' ? 'No road' : '';
       continue;
     }
     const pc = city.players[b.owner]!;
@@ -550,8 +552,11 @@ function research(world: World, b: Building): void {
 
 function constructionStatus(b: Building, world: World): string {
   const c = b.city!;
-  if (c.access < 0) return 'No road: connect it to your roads';
-  if (b.type !== 'house' && !world.buildings.some((s) => s.owner === b.owner && s.complete && s.city && s.city.comp === c.comp && (s.def.econ?.crews || s.def.econ?.storage))) return 'Cut off: no road links it to your Town Hall or a warehouse, so no materials or crews can come';
+  if (c.access < 0 && !c.comp) {
+    if ((c.rail ?? -1) >= 0) return 'Cut off: its track leads to no finished Rail Station of yours';
+    return railSide(b) ? 'No road: connect it to your roads, or to a railway with a Rail Station of yours' : 'No road: connect it to your roads';
+  }
+  if (b.type !== 'house' && !world.buildings.some((s) => s.owner === b.owner && s.complete && s.city && s.city.comp === c.comp && (s.def.econ?.crews || s.def.econ?.storage))) return 'Cut off: no road or railway links it to your Town Hall or a warehouse, so no materials or crews can come';
   if (b.type === 'house') return 'Settlers are building';
   const mats = b.def.econ?.materials ?? {};
   const missing: string[] = [];

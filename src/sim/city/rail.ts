@@ -320,7 +320,7 @@ export function updateRail(world: World, idx: Map<number, Building[]>, demand: (
     t.prevPos = t.pos;
     const last = t.path.length - 1;
     const here = t.path[Math.min(last, Math.floor(t.pos))]!;
-    const speed = t.air ? AIR.speed : (t.boat ? BARGE.speed : RAIL.speed * (city.rail[here] === 2 ? RAIL.maglevSpeed : 1)) * crowding(city, here, t.boat ? 'water' : 'rail');
+    const speed = t.air ? AIR.speed : (t.boat ? BARGE.speed : RAIL.speed * (city.rail[here] === 2 ? RAIL.maglevSpeed : 1)) * crowding(city, here, t.boat ? 'water' : city.rail[here] === 2 ? 'maglev' : 'rail');
     const next = Math.min(last, t.pos + speed * DT);
     const k = Math.min(last, Math.ceil(next));
     if (!t.air && !t.boat && !city.rail[t.path[k]!]) {

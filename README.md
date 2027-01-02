@@ -43,7 +43,7 @@ original **Twin Shores** skirmish.
   track needs a Rail Station where it meets your streets, water a River Dock. Put the office on a road, beside the
   track or on the shore (by water, any free shore your boats reach): builders come that way, and the card says what is
   missing. A second station or dock there joins its streets to home: workers, power and water are shared.
-- **Flow and capacity**: in goods, track carries four times what a road does and water nearly three (3600, 2400 and 900 a minute a tile); beyond that everything on
+- **Flow and capacity**: in goods, track carries four times what a road does and water nearly three (3600, 2400 and 900 a minute a tile; maglev 9000); beyond that everything on
   it slows, down to half speed. 🚚 opens the transport page: trucks in use, where goods wait and why, and whether each
   station, dock and airport does its job. A building's card buys it more trucks (₡400, then ₡30 a year; up to 4), a station's or dock's more trains or barges (up to 3).
 - **Overseas trade (E4)**: a Trade Port on a coast that reaches the open sea; per good, import up

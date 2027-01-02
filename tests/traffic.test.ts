@@ -38,6 +38,9 @@ test('a link carries so much at full speed; beyond it everyone slows, but never 
   assert.equal(at(CAPACITY.road), 1);
   assert.ok(Math.abs(at(CAPACITY.road * 1.25) - 0.8) < 1e-6);
   assert.equal(at(CAPACITY.road * 10), CAPACITY.slowest);
+  at(CAPACITY.maglev);
+  assert.ok(crowding(city, 5, 'rail') < 1);
+  assert.equal(crowding(city, 5, 'maglev'), 1);
 });
 
 test('more trucks can be bought for a building, up to a limit, and carry more at once', () => {

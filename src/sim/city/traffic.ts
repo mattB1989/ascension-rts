@@ -9,10 +9,10 @@ import { add, get, type CityState } from './state.ts';
 
 /**
  * Vehicles a minute a tile carries at full speed, and the speed left (as a share) however crowded it gets.
- * A truck carries 10, a train 60, a barge 40: in goods, track carries four times what a road does, water nearly three.
+ * A truck carries 10, a train 60, a barge 40: in goods, track carries four times what a road does, maglev ten, water nearly three.
  */
-export const CAPACITY = { road: 90, rail: 60, water: 60, slowest: 0.5 } as const;
-export type LinkKind = 'road' | 'rail' | 'water';
+export const CAPACITY = { road: 90, rail: 60, maglev: 150, water: 60, slowest: 0.5 } as const;
+export type LinkKind = 'road' | 'rail' | 'maglev' | 'water';
 
 /** Averages run over about this many game seconds; brought up to date every few seconds. */
 const OVER = 60;

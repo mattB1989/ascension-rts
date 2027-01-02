@@ -132,7 +132,7 @@ goods still go by train, and materials for a site without a road by paid freight
 
 **Water as a full link, capacity and flow.** Docks join networks as stations do, per body of water (`water.ts`; before,
 all docks counted as one network and collected goods they could never ship). `traffic.ts` counts vehicles a minute on
-each tile (`CAPACITY`: road 90, rail and water 60, i.e. 900, 3600 and 2400 goods; over it speed falls, never under 50%) and logs who sent what to whom
+each tile (`CAPACITY`: road 90, rail and water 60, i.e. 900, 3600 and 2400 goods; maglev 150, 9000 goods; over it speed falls, never under 50%) and logs who sent what to whom
 for the player only. The limits sit just under the busiest tiles of AI games (peaks 80–107), so they shape the late game
 more than the early one. Four games x 18 years, before and after: the same numbers, but for one city-state's GDP (-0.6%).
 No 48-game tournament was run on it, and the late ages are untested. Roads were not what held towns back in those games:

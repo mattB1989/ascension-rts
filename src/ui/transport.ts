@@ -106,7 +106,7 @@ export function arrows(world: World, me: number, of?: ReadonlySet<GoodId>, at = 
 /** How crowded a tile is, as a share of what it carries (null: nothing goes there). */
 export function load(world: World, tile: number): { kind: LinkKind; share: number } | null {
   const city = world.city!;
-  const kind: LinkKind | null = city.road[tile] ? 'road' : city.rail[tile] ? 'rail' : isWaterTile(world.map, tile) ? 'water' : null;
+  const kind: LinkKind | null = city.road[tile] ? 'road' : city.rail[tile] ? (city.rail[tile] === 2 ? 'maglev' : 'rail') : isWaterTile(world.map, tile) ? 'water' : null;
   if (!kind) return null;
   const n = trafficOn(city, tile);
   return kind === 'water' && n < 0.3 ? null : { kind, share: n / CAPACITY[kind] };

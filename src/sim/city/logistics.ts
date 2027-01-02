@@ -373,7 +373,7 @@ export function moveTrucks(world: World): void {
     const here = t.path[Math.min(last, Math.floor(t.pos))]!;
     // Crowded ones slow everyone down.
     const step = city.road[here] || t.kind !== 'crew' ? base * (ROAD.worstSpeed + (1 - ROAD.worstSpeed) * city.condition[here]!) * crowding(city, here, 'road')
-      : city.rail[here] ? railSpeed(world, here) * DT * crowding(city, here, 'rail') : BARGE.speed * DT * crowding(city, here, 'water');
+      : city.rail[here] ? railSpeed(world, here) * DT * crowding(city, here, city.rail[here] === 2 ? 'maglev' : 'rail') : BARGE.speed * DT * crowding(city, here, 'water');
     const next = Math.min(last, t.pos + step);
     // A road (or a crew's track) taken away under the truck: it gives up and its cargo goes back home.
     const k = Math.min(last, Math.ceil(next));

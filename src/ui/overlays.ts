@@ -5,17 +5,20 @@ import { BUILDINGS, type BuildingTypeId } from '../data/buildings.ts';
 import { POLLUTION_RADIUS } from '../data/city.ts';
 import type { BuildingDef, ServiceKind } from '../data/types.ts';
 import { cityPlacementProblem, landYield } from '../sim/city/place.ts';
+import { buildsAbroad, mayMine } from '../sim/city/rights.ts';
 import { searchRoads } from '../sim/city/roads.ts';
 import { jobsOf } from '../sim/city/state.ts';
 import type { GoodId } from '../data/goods.ts';
 import { Deposit, Terrain } from '../sim/map.ts';
 import type { World } from '../sim/world.ts';
 
-export type OverlayKind = 'land' | 'roads' | 'water' | 'power' | 'market' | 'police' | 'health' | 'school' | 'data' | 'university' | 'happiness' | 'pollution' | 'work' | 'goods' | 'site';
+export type OverlayKind = 'land' | 'roads' | 'water' | 'power' | 'market' | 'police' | 'health' | 'school' | 'data' | 'university' | 'happiness' | 'pollution' | 'work' | 'goods' | 'flow' | 'chain' | 'site';
 
 export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; legend: string }> = [
   { id: 'land', icon: '🌾', name: 'Land', legend: 'Green: fertile farmland. Brown: ore, grey: stone, black: oil, teal: rare earths, yellow-green: uranium deposits.' },
-  { id: 'roads', icon: '🛣', name: 'Roads', legend: 'Red: ruined, amber: half worn, green: good. All your Maintenance Depots (blue) together keep up all your roads; busy roads wear most.' },
+  { id: 'flow', icon: '🚚', name: 'Flows', legend: 'Arrows: goods on the move, in the colour of the good, thicker for more. Little charts: what lies at each building; a red frame means it is full. Roads, track and water from grey (quiet) over green to amber (busy); red carries more than it can, so everything on it slows.' },
+  { id: 'chain', icon: '🔗', name: 'Chain', legend: 'Everything behind one building. Green works, amber is slowed, red stands still; framed in white: where the trouble starts. Arrows: what goes where.' },
+  { id: 'roads', icon: '🛣', name: 'Road wear', legend: 'Condition, not traffic (that is 🚚 Flows). Red: ruined, amber: half worn, green: good. All your Maintenance Depots (blue) together keep up all your roads; busy roads wear most.' },
   { id: 'water', icon: '💧', name: 'Water', legend: 'Blue: reached by a water tower. Houses: blue with water, red without.' },
   { id: 'power', icon: '⚡', name: 'Power', legend: 'Yellow: powered. Red: needs power and has none.' },
   { id: 'market', icon: '🛒', name: 'Market', legend: 'Orange: within a market\'s reach. Houses: green fed, red not.' },
@@ -69,10 +72,12 @@ export function siteOverlay(world: World, type: BuildingTypeId, viewer: number):
   const owner = world.city!.regionOwner;
   const deposit = depositFor(type);
   const best = new Float32Array(W * map.height);
+  // Mines may go on a partner's land too.
+  const open = (r: number) => owner[r] === viewer || (buildsAbroad(def) && mayMine(world, viewer, owner[r]!));
   let spots = 0;
   for (let ty = 0; ty + h <= map.height; ty++) {
     for (let tx = 0; tx + w <= W; tx++) {
-      if (owner[map.region[ty * W + tx]!] !== viewer) continue;
+      if (!open(map.region[ty * W + tx]!)) continue;
       if (cityPlacementProblem(world, viewer, type, tx, ty)) continue;
       spots++;
       const y = Math.max(0.01, landYield(map, def, tx, ty).yield);
@@ -95,7 +100,7 @@ export function siteOverlay(world: World, type: BuildingTypeId, viewer: number):
 /** Changes whenever the site overlay could: something was built, removed, laid or claimed. */
 export function siteKey(world: World): string {
   const c = world.city!;
-  return [world.buildings.length, world.buildings[world.buildings.length - 1]?.id, c.roadVersion, c.railVersion, c.pipeVersion, c.regionOwner.join()].join('|');
+  return [world.buildings.length, world.buildings[world.buildings.length - 1]?.id, c.roadVersion, c.railVersion, c.pipeVersion, c.regionOwner.join(), c.treaties.filter((t) => t.kind === 'mining').length].join('|');
 }
 
 /** Overlay to show automatically while placing a building. */

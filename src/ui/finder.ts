@@ -66,6 +66,8 @@ export function overlayTypes(world: World, player: number, kind: OverlayKind, go
     case 'power': return typesWhere((d) => (d.econ!.power ?? 0) < 0);
     case 'happiness': return ['house'];
     case 'pollution': return typesWhere((d) => d.econ!.pollution);
+    case 'flow': return ['warehouse', 'rail_station', 'river_dock', 'airport', 'trade_port'];
+    case 'chain': return [];
     case 'goods': return [...new Set([...makersOf(good), ...usersOf(good)])];
     case 'work': return [...new Set(world.buildings.filter((b) => b.owner === player && b.complete && b.city && b.def.econ?.jobs && b.city.workers < jobsOf(b)).map((b) => b.type as string))];
     default: return typesWhere((d) => d.econ!.service?.kind === (kind as ServiceKind));

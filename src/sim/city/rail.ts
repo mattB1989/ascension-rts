@@ -12,6 +12,8 @@ import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
 import { pathTo, roadAllowed, searchRoads } from './roads.ts';
 import { add, get, type Stock } from './state.ts';
+import { crowding, noteHaul, pass } from './traffic.ts';
+import { waterBody } from './water.ts';
 
 export const RAIL = {
   cost: 40,
@@ -145,15 +147,18 @@ export function isHub(b: Building): boolean {
   return HUBS.has(b.type);
 }
 
-/** Which network a hub is on (0: none): its rail network, or -1 for the air network. */
-function network(world: World, b: Building): number {
+/** Which network a hub is on (0: none): its rail network, -1 for the air network, below that the water a dock stands on. */
+export function network(world: World, b: Building): number {
   if (b.type === 'airport') return -1;
-  if (b.type === 'river_dock') return -2;
+  if (b.type === 'river_dock') {
+    const w = waterBeside(world, b);
+    return w < 0 ? 0 : -1 - waterBody(world.map, w);
+  }
   const r = b.city!.rail;
   return r === undefined || r < 0 ? 0 : world.city!.railComp[r]!;
 }
 
-function hubs(world: World, owner: number): Building[] {
+export function hubs(world: World, owner: number): Building[] {
   return world.buildings.filter((b) => isHub(b) && b.owner === owner && b.complete && b.city);
 }
 
@@ -315,7 +320,7 @@ export function updateRail(world: World, idx: Map<number, Building[]>, demand: (
     t.prevPos = t.pos;
     const last = t.path.length - 1;
     const here = t.path[Math.min(last, Math.floor(t.pos))]!;
-    const speed = t.air ? AIR.speed : t.boat ? BARGE.speed : RAIL.speed * (city.rail[here] === 2 ? RAIL.maglevSpeed : 1);
+    const speed = t.air ? AIR.speed : (t.boat ? BARGE.speed : RAIL.speed * (city.rail[here] === 2 ? RAIL.maglevSpeed : 1)) * crowding(city, here, t.boat ? 'water' : 'rail');
     const next = Math.min(last, t.pos + speed * DT);
     const k = Math.min(last, Math.ceil(next));
     if (!t.air && !t.boat && !city.rail[t.path[k]!]) {
@@ -327,6 +332,7 @@ export function updateRail(world: World, idx: Map<number, Building[]>, demand: (
       finishTrain(world, t);
       continue;
     }
+    if (!t.air && Math.floor(next) !== Math.floor(t.pos)) pass(city, t.path[Math.floor(next)]!);
     t.pos = next;
     if (t.pos < last) continue;
     if (t.phase === 'back') {
@@ -337,6 +343,7 @@ export function updateRail(world: World, idx: Map<number, Building[]>, demand: (
     if (dest?.city && t.good) {
       add(dest.city.incoming, t.good, -t.amount);
       add(dest.city.stock, t.good, t.amount);
+      noteHaul(world, t.owner, t.home, t.to, t.good, t.amount, t.air ? 'air' : t.boat ? 'water' : 'rail');
     }
     t.good = null;
     t.amount = 0;

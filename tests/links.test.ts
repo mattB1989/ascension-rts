@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import type { BuildingTypeId } from '../src/data/buildings.ts';
 import { createCity } from '../src/sim/city/index.ts';
 import { addCityBuilding, cityPlacementProblem, stockUp } from '../src/sim/city/place.ts';
-import { railProblem, setRail } from '../src/sim/city/rail.ts';
+import { dockOnWater } from '../src/sim/city/links.ts';
+import { railProblem, setRail, stationDemand, waterBeside } from '../src/sim/city/rail.ts';
+import { findAccess } from '../src/sim/city/roads.ts';
+import { waterBody } from '../src/sim/city/water.ts';
 import type { Building } from '../src/sim/types.ts';
 import type { World } from '../src/sim/world.ts';
 
@@ -174,4 +177,78 @@ test('a station of another nation on the same track joins nothing of yours', () 
   run(world, 1);
   assert.equal(home.city!.comp, hall.city!.comp);
   assert.notEqual(far.city!.comp, home.city!.comp);
+});
+
+/** Two free shores of one water: a dock at home and an office spot far from any road. */
+function shores() {
+  for (const seed of [7, 11, 3, 5, 9]) {
+    const world = createCity({ seed, size: 256, biome: 'lakeland', cityStates: 0, nations: 0 });
+    const city = world.city!;
+    const { map } = world;
+    const hall = world.buildings[0]!;
+    city.players[0]!.credits = 100000;
+    stockUp(hall, { lumber: 300, concrete: 200 });
+    const docks: At[] = [];
+    for (let y = 0; y < 250; y++) for (let x = 0; x < 250; x++) if (ok(world, 'river_dock', x, y)) docks.push([x, y]);
+    docks.sort((a, b) => Math.hypot(a[0] - hall.x, a[1] - hall.y) - Math.hypot(b[0] - hall.x, b[1] - hall.y));
+    for (const at of docks.slice(0, 40)) {
+      const road = way(world, [hall.tx + 2, hall.ty + 6], [at[0] + 1, at[1] + 3]);
+      if (!road) continue;
+      const dock = addCityBuilding(world, 'river_dock', 0, ...at, true);
+      const spots: At[] = [];
+      for (let y = 0; y < 250; y += 2) for (let x = 0; x < 250; x += 2) if (dockOnWater(world, 0, { tx: x, ty: y, w: 3, h: 3 }) && ok(world, 'regional_office', x, y)) spots.push([x, y]);
+      spots.sort((a, b) => Math.hypot(a[0] - at[0], a[1] - at[1]) - Math.hypot(b[0] - at[0], b[1] - at[1]));
+      if (spots.length) {
+        world.step([{ kind: 'road', player: 0, tiles: [[hall.tx + 2, hall.ty + 5], ...road] }]);
+        if (findAccess(world, dock) >= 0) return { world, city, map, hall, dock, spot: spots[0]! };
+      }
+      world.removeBuilding(dock);
+    }
+  }
+  throw new Error('no shores');
+}
+
+test('a region is claimed by water alone: crews go by boat from a dock at home', () => {
+  const { world, city, map, dock, spot } = shores();
+  run(world, 2);
+  world.step([{ kind: 'place', player: 0, building: 'regional_office', tx: spot[0], ty: spot[1] }]);
+  const office = world.buildings.find((b) => b.type === 'regional_office')!;
+  let afloat = false;
+  run(world, 500, () => {
+    afloat ||= city.trucks.some((t) => t.kind === 'crew' && !city.road[t.path[Math.floor(t.pos)]!]);
+    return office.complete;
+  });
+  assert.ok(office.complete, office.city!.status);
+  assert.ok(afloat, 'a crew went by boat');
+  assert.equal(office.city!.access, -1);
+  assert.equal(office.city!.comp, dock.city!.comp);
+  assert.equal(city.regionOwner[map.region[spot[1] * map.width + spot[0]]!], 0);
+});
+
+test('track that leads to no station says what to build', () => {
+  const { world, home, spot } = line();
+  world.removeBuilding(home);
+  world.step([{ kind: 'place', player: 0, building: 'regional_office', tx: spot[0], ty: spot[1] }]);
+  run(world, 2);
+  assert.match(world.buildings.find((b) => b.type === 'regional_office')!.city!.status, /Build one where the track meets your roads/);
+});
+
+test('docks on different waters are not one network', () => {
+  for (const seed of [7, 11, 3, 5]) {
+    const world = createCity({ seed, size: 256, biome: 'lakeland', cityStates: 0, nations: 0 });
+    const { map } = world;
+    world.city!.regionOwner.fill(0);
+    const byWater = new Map<number, At>();
+    for (let y = 0; y < 250; y++) for (let x = 0; x < 250; x++) {
+      const t = waterBeside(world, { tx: x, ty: y, w: 3, h: 3 });
+      if (t >= 0 && !byWater.has(waterBody(map, t)) && ok(world, 'river_dock', x, y)) byWater.set(waterBody(map, t), [x, y]);
+    }
+    if (byWater.size < 2) continue;
+    const [a, b] = [...byWater.values()].map((at) => addCityBuilding(world, 'river_dock', 0, ...at, true));
+    b!.city!.wants = { steel: 50 };
+    assert.equal(stationDemand(world, a!, 'steel'), 0, 'collects nothing it could never ship');
+    b!.city!.wants = {};
+    return;
+  }
+  assert.fail('no map with two waters');
 });

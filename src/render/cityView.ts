@@ -502,7 +502,8 @@ export class TrucksView {
       const x = ax + (bx - ax) * fr - (dy / len) * 0.16;
       const y = ay + (by - ay) * fr + (dx / len) * 0.16;
       q.setFromAxisAngle(up, Math.atan2(-dy, dx));
-      v.set(x, surfaceHeight(map, x, y) + LIFT, y);
+      // Crews on a barge ride on the water, not on its bed.
+      v.set(x, Math.max(0, surfaceHeight(map, x, y)) + LIFT, y);
       m.compose(v, q, one);
       this.body.setMatrixAt(n, m);
       this.cab.setMatrixAt(n, m);

@@ -14,6 +14,7 @@ import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
 import { storageSpace, stockTotal } from './logistics.ts';
 import { add, get, type Ship, type Stock } from './state.ts';
+import { noteHaul } from './traffic.ts';
 import { tradeFactors } from './policies.ts';
 import { priceShock } from './events.ts';
 
@@ -374,6 +375,7 @@ function trade(world: World, ship: Ship, port: Building): void {
     const n = Math.min(room, Math.floor(get(c.stock, g)));
     if (n <= 0) continue;
     add(c.stock, g, -n);
+    noteHaul(world, port.owner, port.id, 0, g, n, 'ship');
     room -= n;
     const income = n * sellPrice(world, g, port.owner);
     pc.credits += income;
@@ -390,6 +392,7 @@ function trade(world: World, ship: Ship, port: Building): void {
     const n = Math.min(want, room, Math.floor(space()), Math.floor(Math.max(0, pc.credits) / price));
     if (n <= 0) continue;
     add(c.stock, g, n);
+    noteHaul(world, port.owner, 0, port.id, g, n, 'ship');
     add(pc.stockpile, g, n);
     room -= n;
     pc.credits -= n * price;

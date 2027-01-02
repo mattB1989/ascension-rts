@@ -6,6 +6,7 @@ import type { World } from '../sim/world.ts';
 import { CameraRig } from './camera.ts';
 import { OverlayMarks, PipesView, RailsView, RegionBorders, RoadsView, ShipsView, TrainsView, TrucksView } from './cityView.ts';
 import { DepositPins } from './depositPins.ts';
+import { FlowView } from './flowView.ts';
 import { FindPins } from './findPins.ts';
 import { ProblemPins } from './problemPins.ts';
 import { Effects } from './effects.ts';
@@ -75,6 +76,8 @@ export class GameRenderer {
   readonly pins: DepositPins | null = null;
   readonly problems: ProblemPins | null = null;
   readonly found: FindPins | null = null;
+  /** Arrows and small charts of the goods maps. */
+  readonly flow: FlowView | null = null;
   readonly marks: OverlayMarks;
   /** Whose eyes we see the world through (fog of war). */
   viewer: number;
@@ -155,7 +158,8 @@ export class GameRenderer {
       this.pins = new DepositPins(world);
       this.problems = new ProblemPins(world);
       this.found = new FindPins(world);
-      this.scene.add(this.cars.group, this.lamps.group, this.pins.group, this.problems.group, this.found.group);
+      this.flow = new FlowView(world);
+      this.scene.add(this.cars.group, this.lamps.group, this.pins.group, this.problems.group, this.found.group, this.flow.group);
     }
     this.marks = new OverlayMarks(map);
     this.scene.add(this.marks.group);
@@ -220,6 +224,7 @@ export class GameRenderer {
     this.cars?.update();
     this.lamps?.update(this.night);
     this.trains?.update(alpha);
+    this.flow?.update(time);
     this.ships?.update(alpha, time);
     this.borders?.update(this.viewer);
     this.pins?.update(this.viewer, this.fogOn);

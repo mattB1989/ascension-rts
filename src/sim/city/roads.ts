@@ -6,6 +6,7 @@ import { ROAD } from '../../data/city.ts';
 import { isOpenLand, Terrain, type GameMap, type TerrainId } from '../map.ts';
 import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
+import { mayMine } from './rights.ts';
 import type { CityState } from './state.ts';
 
 export const BRIDGE_DECK = 0.55;
@@ -40,9 +41,9 @@ export function roadAllowed(world: World, player: number, region: number): boole
   if (owner === player) return true;
   const role = world.players[player]?.role;
   if (role === 'cityState') return false;
-  // Nations may cross unclaimed land too (to reach the regions they expand into); only you may build through city-states.
+  // Nations may cross unclaimed land too (to reach the regions they expand into); only you may build through city-states and, with mining rights, on a partner's land.
   if (role === 'nation') return owner === -1;
-  return owner === -1 || world.players[owner]?.role === 'cityState';
+  return owner === -1 || world.players[owner]?.role === 'cityState' || mayMine(world, player, owner);
 }
 
 /** Water tiles have no region: a bridge may start from (or cross to) land you own nearby. */

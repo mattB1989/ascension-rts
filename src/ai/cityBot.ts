@@ -16,7 +16,7 @@ import { get } from '../sim/city/state.ts';
 import type { Building, Unit } from '../sim/types.ts';
 import type { UnitTypeId } from '../data/units.ts';
 import { armyCap, atWar, recruitProblem } from '../sim/city/military.ts';
-import { hasTreaty, opinionOf } from '../sim/city/treaties.ts';
+import { opinionOf, sworn } from '../sim/city/treaties.ts';
 import { spyStep } from './spies.ts';
 import { policyStep } from './policyBot.ts';
 import { DIPLO, marketOf, purchasePrice, relationsOf } from '../sim/city/diplomacy.ts';
@@ -138,7 +138,7 @@ function threatOf(world: World, p: number): number {
     const theirs = armyOf(world, o.id).length;
     const fighting = atWar(world, p, o.id) || nations.some((x) => x.id !== o.id && atWar(world, o.id, x.id));
     const hostile = Math.min(opinionOf(world, p, o.id), opinionOf(world, o.id, p)) < -20;
-    const armed = theirs >= 6 && !hasTreaty(world, p, o.id, 'peace');
+    const armed = theirs >= 6 && !sworn(world, p, o.id);
     if (fighting || hostile || armed) worst = Math.max(worst, theirs, 4);
   }
   return worst;
@@ -1164,7 +1164,7 @@ function militaryStep(world: World, bot: BotState, build: boolean): Command[] {
       return home && s ? Math.hypot(s.x - home.x, s.y - home.y) : 1e9;
     };
     const rivals = world.players
-      .filter((o) => o.id !== p && !o.defeated && (o.role !== 'cityState' || warlike) && !hasTreaty(world, p, o.id, 'peace') && opinionOf(world, p, o.id) < ATTACK_OPINION)
+      .filter((o) => o.id !== p && !o.defeated && (o.role !== 'cityState' || warlike) && !sworn(world, p, o.id) && opinionOf(world, p, o.id) < ATTACK_OPINION)
       .sort((a, b) => dist(a.id) - dist(b.id) || a.id - b.id);
     for (const o of rivals) {
       if (army.length >= attackForce(world, bot, o.id)) {

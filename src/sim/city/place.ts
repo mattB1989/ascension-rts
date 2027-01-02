@@ -9,7 +9,9 @@ import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
 import { findAccess } from './roads.ts';
 import { railAccess } from './rail.ts';
+import { dockOnWater } from './links.ts';
 import { dockTile, seaRouteTo } from './trade.ts';
+import { buildsAbroad, digs, mayMine } from './rights.ts';
 import { add, newCityBuilding } from './state.ts';
 import { unlockProblem } from './unlocks.ts';
 import { buildCostFactor } from './policies.ts';
@@ -98,7 +100,10 @@ export function cityPlacementProblem(world: World, player: number, type: Buildin
     for (let x = tx; x < tx + w; x++) {
       const i = y * map.width + x;
       const owner = city.regionOwner[map.region[i]!]!;
-      if (regional ? owner !== -1 || map.region[i] === 0 : owner !== player) return regional ? 'Must be in unclaimed land' : 'Not your territory';
+      if (regional ? owner !== -1 || map.region[i] === 0 : owner !== player && !(buildsAbroad(def) && mayMine(world, player, owner))) {
+        if (regional) return 'Must be in unclaimed land';
+        return owner >= 0 && digs(def) ? `Belongs to ${world.players[owner]!.name}: ask for mining rights (🤝 Diplomacy)` : 'Not your territory';
+      }
       if (world.occupancy[i]) return 'Blocked';
       if (city.road[i]) return 'On a road';
       if (city.rail?.[i]) return 'On a railway';
@@ -111,7 +116,8 @@ export function cityPlacementProblem(world: World, player: number, type: Buildin
   if (regional) {
     const reg = map.region[ty * map.width + tx]!;
     const near = map.regions[reg - 1]?.neighbors.some((n) => city.regionOwner[n] === player);
-    if (!near) return 'Must border your territory';
+    // Water joins what it touches: from a dock of yours you can claim any shore on the same water.
+    if (!near && !dockOnWater(world, player, { tx, ty, w, h })) return 'Must border your territory, or touch water where you have a River Dock';
   }
   const { yield: y } = landYield(map, def, tx, ty);
   switch (def.placement) {

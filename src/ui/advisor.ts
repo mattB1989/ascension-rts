@@ -8,7 +8,7 @@ import { nextAge } from '../sim/city/ages.ts';
 import { latestReport } from '../sim/city/intel.ts';
 import { ATTACK_OPINION, attackForce } from '../ai/cityBot.ts';
 import { atWar, unsupplied } from '../sim/city/military.ts';
-import { hasTreaty, opinionOf } from '../sim/city/treaties.ts';
+import { opinionOf, sworn } from '../sim/city/treaties.ts';
 import { unlockProblem } from '../sim/city/unlocks.ts';
 import { victoryProgress, VICTORY_NAMES } from '../sim/city/victory.ts';
 import { get } from '../sim/city/state.ts';
@@ -38,7 +38,7 @@ const MAKER: Partial<Record<GoodId, string>> = { lumber: 'sawmill', concrete: 'c
 /** A nation that would attack `me`, or nearly could: the rule its AI goes by. */
 function couldAttack(world: World, nation: number, me: number, army: number): boolean {
   const bot = world.city!.bots.find((b) => b.player === nation && b.nation);
-  if (!bot || hasTreaty(world, nation, me, 'peace') || opinionOf(world, nation, me) >= ATTACK_OPINION) return false;
+  if (!bot || sworn(world, nation, me) || opinionOf(world, nation, me) >= ATTACK_OPINION) return false;
   return army >= attackForce(world, bot, me) * 0.75;
 }
 

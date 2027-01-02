@@ -13,7 +13,8 @@ import type { World } from '../world.ts';
 import { accessIndex, demandFor, dispatch, freight, materialsIn, moveTrucks, OUTPUT_CAP } from './logistics.ts';
 import { RAIL, railsByOwner, updateRail } from './rail.ts';
 import { PIPE, pipesByOwner, updatePipes } from './pipes.ts';
-import { joinNetworks, railSide } from './railLinks.ts';
+import { cutOff, joinNetworks } from './links.ts';
+import { TRUCKS, updateTraffic } from './traffic.ts';
 import { roadsByOwner, updateRoadCare } from './roadCare.ts';
 import { findAccess, searchRoads, updateComponents } from './roads.ts';
 import { add, automated, emptyBudget, get, jobsOf, type PlayerCity, type Stock } from './state.ts';
@@ -22,7 +23,8 @@ import { balanceStorage, drought, ENERGY, outputFactor, smogIndex, updateWeather
 import { factoryFactor, policyHappiness, taxFactor, upkeepFactor } from './policies.ts';
 import { recessionFactor, updateEvents } from './events.ts';
 import { moveShips, updateStockpiles, updateTrade } from './trade.ts';
-import { updateDiplomacy } from './diplomacy.ts';
+import { hostOf, mayMine, ROYALTY } from './rights.ts';
+import { settle, updateDiplomacy } from './diplomacy.ts';
 import { updateMilitary } from './military.ts';
 import { updateVictory } from './victory.ts';
 import { researchBonus, updateTreaties } from './treaties.ts';
@@ -100,6 +102,7 @@ function construction(world: World): void {
 
 function completeCityBuilding(world: World, b: Building): void {
   b.complete = true;
+  b.city!.doneAt = world.time;
   b.progress = 1;
   b.hp = b.maxHp;
   b.city!.crewsHere = 0;
@@ -172,6 +175,7 @@ function everySecond(world: World): void {
   updateMilitary(world);
   updateTreaties(world);
   updateRoadCare(world, sec);
+  updateTraffic(world, sec);
   for (const pc of city.players) {
     pc.made = sumLog(pc.madeLog);
     pc.used = sumLog(pc.usedLog);
@@ -495,6 +499,11 @@ function production(world: World): void {
       continue;
     }
     const outs = Object.entries(e.recipe.out) as Array<[GoodId, number]>;
+    const host = e.extract ? hostOf(world, b) : -1;
+    if (host >= 0 && !mayMine(world, b.owner, host)) {
+      c.status = `No mining rights: your treaty with ${world.players[host]!.name} has ended (🤝)`;
+      continue;
+    }
     if (outs.some(([g]) => get(c.stock, g) >= OUTPUT_CAP)) {
       c.status = 'Storage full: needs a warehouse or a buyer';
       continue;
@@ -528,6 +537,7 @@ function production(world: World): void {
       for (const [g, n] of outs) {
         add(c.stock, g, n);
         logMade(pc, g, n);
+        if (host >= 0) settle(world, host, b.owner, n * GOODS[g].price * ROYALTY);
       }
     }
   }
@@ -552,10 +562,7 @@ function research(world: World, b: Building): void {
 
 function constructionStatus(b: Building, world: World): string {
   const c = b.city!;
-  if (c.access < 0 && !c.comp) {
-    if ((c.rail ?? -1) >= 0) return 'Cut off: its track leads to no finished Rail Station of yours';
-    return railSide(b) ? 'No road: connect it to your roads, or to a railway with a Rail Station of yours' : 'No road: connect it to your roads';
-  }
+  if (c.access < 0 && !c.comp) return cutOff(b);
   if (b.type !== 'house' && !world.buildings.some((s) => s.owner === b.owner && s.complete && s.city && s.city.comp === c.comp && (s.def.econ?.crews || s.def.econ?.storage))) return 'Cut off: no road or railway links it to your Town Hall or a warehouse, so no materials or crews can come';
   if (b.type === 'house') return 'Settlers are building';
   const mats = b.def.econ?.materials ?? {};
@@ -739,7 +746,7 @@ function budget(world: World): void {
       // Idle buildings cost less to keep: 40% when unstaffed, full price when fully staffed.
       const jobs = b.def.econ?.jobs;
       const staffed = jobs ? Math.min(1, c.workers / jobsOf(b)) : 1;
-      const up = ((b.def.econ?.upkeep ?? 0) * (0.4 + 0.6 * staffed) * upkeepFactor(world, b)) / YEAR_SECONDS;
+      const up = ((b.def.econ?.upkeep ?? 0) * (0.4 + 0.6 * staffed) * upkeepFactor(world, b) + (c.moreTrucks ?? 0) * TRUCKS.upkeep) / YEAR_SECONDS;
       pc.credits -= up;
       pc.year.upkeep += up;
     }

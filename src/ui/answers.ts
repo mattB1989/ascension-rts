@@ -198,7 +198,9 @@ export function goodPage(world: World, me: number, good: GoodId): GoodPage {
     if (poor.length) hints.push({ text: `Your ${poor[0]!.def.name} stands on poor land and gives ${n0(poor[0]!.city!.yield * 100)}% of what it could: a better spot is worth more.`, act: { kind: 'goto', x: poor[0]!.x, y: poor[0]!.y }, label: 'Show' });
     if (s.coming) hints.push({ text: `A ${s.coming.def.name} is being built.`, act: { kind: 'goto', x: s.coming.x, y: s.coming.y }, label: 'Show' });
     // More buildings don't help while the ones you have stand still.
-    if (s.def && (!s.held || poor.length)) {
+    const enough = f.tone === 'down' && f.soon !== null && f.soon.tone !== 'down';
+    if (enough) hints.push({ text: `Once what is being built works: ${n0(f.soon!.made)} made, ${n0(f.soon!.need)} needed. That should be enough.` });
+    if (s.def && !enough && (!s.held || poor.length)) {
       hints.push({ text: `Build ${moreText(s)}.`, act: { kind: 'build', type: s.def.id }, label: `Build ${s.def.name}` });
       if (s.feed) hints.push({ text: `${s.more > 1 ? 'They need' : 'It needs'} more ${GOODS[s.feed].name.toLowerCase()} too: there is none to spare.`, act: { kind: 'panel', panel: `good:${s.feed}` }, label: `${GOODS[s.feed].icon} ${GOODS[s.feed].name}` });
     }
@@ -235,7 +237,7 @@ export function goodPage(world: World, me: number, good: GoodId): GoodPage {
   }
   if (stores.full) hints.push({ text: 'Your stores are full, so nothing more can be put away.', act: { kind: 'panel', panel: 'goods' }, label: '📦 Stores' });
   // The good's own makers full while there is room elsewhere: trucks, not storage.
-  else if (makers.some((b) => /^Storage full/.test(b.city!.status)) && !hints.some((h) => /full/.test(h.text))) hints.push({ text: 'Makers fill up although your stores have room: trucks fetch it too slowly. Look for long or worn roads.', act: { kind: 'heat', overlay: 'roads' }, label: '🗺 Roads' });
+  else if (makers.some((b) => /^Storage full/.test(b.city!.status)) && !hints.some((h) => /full/.test(h.text))) hints.push({ text: 'Makers fill up although your stores have room: trucks fetch it too slowly. Click one to buy it another truck, or look for long or worn roads.', act: { kind: 'heat', overlay: 'roads' }, label: '🗺 Roads' });
   else hints.forEach((h) => {
     if (/full: nobody/.test(h.text)) Object.assign(h, { text: h.text.replace('full: nobody takes what it makes', 'full although your stores have room: trucks fetch it too slowly'), act: { kind: 'heat', overlay: 'roads' }, label: '🗺 Roads' });
   });

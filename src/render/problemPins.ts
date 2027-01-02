@@ -9,17 +9,19 @@ export interface ProblemPin {
   building: number;
   icon: string;
   stopped: boolean;
+  /** Getting better: shown as a tick. */
+  easing?: boolean;
 }
 
 /** Pin height as a share of the screen's. */
 const SIZE = 0.05;
 
-function texture(icon: string, stopped: boolean): THREE.CanvasTexture {
+function texture(icon: string, stopped: boolean, easing: boolean): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 112;
   c.height = 128;
   const x = c.getContext('2d')!;
-  const color = stopped ? '#e2412f' : '#f0a020';
+  const color = easing ? '#2fae5b' : stopped ? '#e2412f' : '#f0a020';
   x.fillStyle = color;
   x.beginPath();
   x.moveTo(30, 92);
@@ -47,7 +49,7 @@ function texture(icon: string, stopped: boolean): THREE.CanvasTexture {
   x.stroke();
   x.fillStyle = '#ffffff';
   x.font = 'bold 32px sans-serif';
-  x.fillText('!', 88, 26);
+  x.fillText(easing ? '✓' : '!', 88, 26);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -74,7 +76,7 @@ export class ProblemPins {
     for (const p of pins) {
       const b = this.world.getBuilding(p.building);
       if (!b) continue;
-      const mat = this.material(p.icon, p.stopped);
+      const mat = this.material(p.icon, p.stopped, !!p.easing);
       let s = this.sprites.get(p.building);
       if (!s) {
         s = new THREE.Sprite(mat);
@@ -89,10 +91,10 @@ export class ProblemPins {
     }
   }
 
-  private material(icon: string, stopped: boolean): THREE.SpriteMaterial {
-    const key = `${icon}${stopped}`;
+  private material(icon: string, stopped: boolean, easing: boolean): THREE.SpriteMaterial {
+    const key = `${icon}${easing || stopped}${easing}`;
     let m = this.mats.get(key);
-    if (!m) this.mats.set(key, (m = new THREE.SpriteMaterial({ map: texture(icon, stopped), transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false, toneMapped: false })));
+    if (!m) this.mats.set(key, (m = new THREE.SpriteMaterial({ map: texture(icon, stopped, easing), transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false, toneMapped: false })));
     return m;
   }
 }

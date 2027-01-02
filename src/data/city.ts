@@ -22,7 +22,7 @@ export const CITY_BUILDINGS = {
     ...common, id: 'regional_office', name: 'Regional Office', category: 'core', requires: [], buildTime: 40, hp: 2000, size: [3, 3],
     placement: 'land', vision: 10, garrison: 4,
     econ: { credits: 2500, materials: { lumber: 30, concrete: 20 }, upkeep: 150, jobs: { tier: 0, count: 4 } },
-    description: 'Claims an unclaimed region next to yours once built. Place it inside that region, connected by road, or touching track that leads to a finished Rail Station of yours: builders then come by rail.',
+    description: 'Claims an unclaimed region next to yours once built. Place it inside that region, linked by road, by track from a finished Rail Station of yours, or by water from a finished River Dock of yours: builders come that way. By water it can claim any free shore the boats reach.',
   },
   maintenance_depot: {
     ...common, id: 'maintenance_depot', name: 'Maintenance Depot', category: 'logistics', requires: [], buildTime: 20, hp: 1000, size: [3, 2],
@@ -52,7 +52,7 @@ export const CITY_BUILDINGS = {
     ...common, id: 'river_dock', name: 'River Dock', category: 'logistics', requires: [], buildTime: 30, hp: 1200, size: [3, 3],
     placement: 'coast', vision: 6,
     econ: { credits: 1800, materials: { lumber: 30, concrete: 10 }, upkeep: 120, jobs: { tier: 0, count: 6 }, storage: 250, trucks: 2, trains: 1 },
-    description: 'A warehouse on a river or lake: its barge carries 40 units to your other docks on the same water, wherever the surroundings need them.',
+    description: 'A warehouse on a river or lake: its barge carries 40 units to your other docks on the same water, wherever the surroundings need them. Docks also join the towns they stand in, as stations do: workers, power and water are shared as if by road.',
   },
   airport: {
     ...digital, id: 'airport', name: 'Cargo Airport', category: 'logistics', requires: [], buildTime: 60, hp: 2500, size: [6, 4],

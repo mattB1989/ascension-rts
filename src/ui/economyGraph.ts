@@ -45,6 +45,8 @@ export interface EcoLink {
   /** down: short of it. fit: in balance. up: more than is used. idle: nothing moving, or not there yet. */
   state: Flow['tone'];
   text: string;
+  /** What the state will be once what is being built works, when that is known to change something. */
+  soon?: Flow['tone'];
   /** The good that flows along it, if it is one. */
   good?: GoodId;
   /** Points it runs through, left to right. */
@@ -108,10 +110,11 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
   const exported = (g: GoodId) => rules.some((r) => (r[g]?.export ?? -1) >= 0);
 
   const stateOf = (g: GoodId) => flowOf.get(g)!.tone;
-  const arrow = (g: GoodId) => ` ${TONE_MARK[stateOf(g)]}`;
+  const soonOf = (g: GoodId) => flowOf.get(g)!.soon;
+  const arrow = (g: GoodId) => ` ${TONE_MARK[stateOf(g)]}${soonOf(g) && soonOf(g)!.tone !== stateOf(g) ? ` ⇢ ${TONE_MARK[soonOf(g)!.tone]}` : ''}`;
   const goodText = (g: GoodId) => {
     const f = flowOf.get(g)!;
-    return `${GOODS[g].name}: ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute, ${Math.floor(f.stock)} in stock${f.lasts !== null ? `, lasts ${yearsText(f.lasts)}` : ''}`;
+    return `${GOODS[g].name}: ${Math.round(f.made)} made and ${Math.round(f.need)} needed a minute, ${Math.floor(f.stock)} in stock${f.lasts !== null ? `, lasts ${yearsText(f.lasts)}` : ''}${f.soon ? `. Once what is being built works: ${Math.round(f.soon.made)} made, ${Math.round(f.soon.need)} needed` : ''}`;
   };
   const add = (n: Pick<EcoNode, 'id' | 'sector' | 'icon' | 'title'> & Partial<EcoNode>): EcoNode => {
     const node: EcoNode = { col: 0, lines: [], health: 'ok', note: '', fix: '', x: 0, y: 0, h: 0, ...n };
@@ -120,7 +123,7 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
   };
   const link = (from: string, to: string, rate: number, state: EcoLink['state'], text: string, good?: GoodId) => {
     const there = nodes.get(from)?.health !== 'missing' && nodes.get(to)?.health !== 'missing';
-    if (nodes.has(from) && nodes.has(to)) links.push({ from, to, rate, state: there || state === 'down' ? state : 'idle', text, good, path: [] });
+    if (nodes.has(from) && nodes.has(to)) links.push({ from, to, rate, state: there || state === 'down' ? state : 'idle', text, good, soon: good && soonOf(good)?.tone, path: [] });
   };
   /** A link of the chain you don't have yet. */
   const missing = (d: BuildingDef, note: string) => {
@@ -155,7 +158,10 @@ export function economyGraph(world: World, me: number, problems: readonly Bottle
     const d = list[0]!.def;
     const node = add({ id, sector: sectorOf(d), icon: id === 'power' ? '⚡' : '🏭', title: id === 'power' ? 'Power' : d.name, at: { x: list[0]!.x, y: list[0]!.y }, types: [...new Set(list.map((b) => b.type))] });
     if (done.length > 1) node.title += ` ×${done.length}`;
-    if (list.length > done.length) node.lines.push(`🚧 ${list.length - done.length} being built`);
+    if (list.length > done.length) {
+      const more = makes(d).map((g) => [g, list.reduce((t, b) => t + (b.complete ? 0 : ((b.def.econ!.recipe!.out[g] ?? 0) * 60 * (b.def.econ!.extract ? b.city!.yield : 1)) / b.def.econ!.recipe!.seconds), 0)] as const).filter(([, n]) => n > 0);
+      node.lines.push(`🚧 ${list.length - done.length} being built${more.length ? `: +${more.map(([g, n]) => `${Math.round(n)} ${GOODS[g].icon}`).join(' ')}` : ''}`);
+    }
     if (id === 'power') {
       node.lines.push(`${Math.round(pc.powerSupply)} MW made, ${Math.round(pc.powerDemand)} needed`);
       const dry = done.find((b) => b.city!.status.startsWith('Needs'));

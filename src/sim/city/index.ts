@@ -15,8 +15,9 @@ import { annex, DIPLO, isCityState, newRelations, purchasePrice, relationsOf } f
 import { atWar, recruit, reparations, setWar } from './military.ts';
 import { advanceAge } from './ages.ts';
 import { placeRails, removeRails } from './rail.ts';
+import { buyTruck, sellTruck } from './traffic.ts';
 import { placePipes, removePipes } from './pipes.ts';
-import { canTrade, cancelTreaty, changeOpinion, hasEmbargo, hasTreaty, offerPeace, proposeTreaty, setEmbargo, type TreatyKind } from './treaties.ts';
+import { callAllies, canTrade, cancelTreaty, changeOpinion, hasEmbargo, hasTreaty, offerPeace, proposeTreaty, setEmbargo, sworn, type TreatyKind } from './treaties.ts';
 import type { UnitTypeId } from '../../data/units.ts';
 import { newBot, type Difficulty } from '../../ai/cityBot.ts';
 import { applyScenario, scenarioById } from './scenarios.ts';
@@ -39,6 +40,8 @@ export type CityCommand =
   /** Place a row of buildings (houses along a street). */
   | { kind: 'placeMany'; player: number; building: BuildingTypeId; spots: Array<[number, number]> }
   | { kind: 'demolish'; player: number; building: number }
+  /** Buy a truck for a building, or let an extra one go. */
+  | { kind: 'truck'; player: number; building: number; more: boolean }
   /** Take back your latest building or bulldozer order (undo.ts). */
   | { kind: 'undo'; player: number }
   | { kind: 'taxRate'; player: number; rate: number }
@@ -126,6 +129,12 @@ function applyOrder(world: World, c: CityCommand): void {
       if (b && b.owner === c.player && b.city && b.type !== 'town_hall') demolish(world, b);
       break;
     }
+    case 'truck': {
+      const b = world.getBuilding(c.building);
+      if (b && c.more) say(buyTruck(world, c.player, b));
+      else if (b) sellTruck(c.player, b);
+      break;
+    }
     case 'undo':
       say(undoLast(world, c.player));
       break;
@@ -180,15 +189,15 @@ function applyOrder(world: World, c: CityCommand): void {
     case 'declareWar': {
       const t = world.players[c.target];
       if (!t || t.defeated || c.target === c.player || atWar(world, c.player, c.target)) break;
-      if (hasTreaty(world, c.player, c.target, 'peace')) {
-        say(`You have a non-aggression pact with ${t.name}: end it first`);
+      if (sworn(world, c.player, c.target)) {
+        say(`You have ${hasTreaty(world, c.player, c.target, 'alliance') ? 'an alliance' : 'a non-aggression pact'} with ${t.name}: end it first`);
         break;
       }
       // An embargo on you is a cause for war: others don't hold it against you.
       const cause = hasEmbargo(world, c.target, c.player);
       setWar(world, c.player, c.target, true);
       changeOpinion(world, c.target, c.player, -60);
-      // A war ends trade and research pacts.
+      // A war ends every treaty between them.
       world.city.treaties = world.city.treaties.filter((x) => !((x.a === c.player && x.b === c.target) || (x.a === c.target && x.b === c.player)));
       world.emit({ kind: 'notify', player: -1, text: `⚔ ${world.players[c.player]!.name} declared war on ${t.name}` });
       // Attacking a city-state angers all of them; declaring war on anyone makes city-states wary.
@@ -197,6 +206,7 @@ function applyOrder(world: World, c: CityCommand): void {
         if (rel && p.id !== c.player) rel.opinion[c.player] = Math.max(-100, (rel.opinion[c.player] ?? 0) - (t.role === 'cityState' ? 25 : cause ? 0 : 5));
       }
       if (t.role === 'cityState') relationsOf(world, c.target)!.offer = -1;
+      callAllies(world, c.player, c.target);
       break;
     }
     case 'makePeace': {

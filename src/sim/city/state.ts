@@ -15,6 +15,7 @@ import type { Embargo, Treaty } from './treaties.ts';
 import type { IntelReport } from './intel.ts';
 import type { Weather } from './energy.ts';
 import type { Train } from './rail.ts';
+import type { Haul } from './traffic.ts';
 import type { UndoEntry } from './undo.ts';
 
 export type Stock = Partial<Record<GoodId, number>>;
@@ -81,6 +82,12 @@ export interface CityBuildingState {
   rail?: number;
   wants?: Stock;
   trainsOut?: number;
+  /** Docks and offices by the water: water tile they are reached from (-1: none). */
+  water?: number;
+  /** Trucks bought on top of those it came with (traffic.ts). */
+  moreTrucks?: number;
+  /** Game time it was finished: what it makes takes a minute to show in the averages. */
+  doneAt?: number;
   /** Pipeline network it touches (0: none). */
   pipe?: number;
   /** Shield generators: seconds knocked out by an EMP. */
@@ -244,6 +251,9 @@ export interface CityState {
   regionOwner: Int8Array;
   trucks: Truck[];
   nextTruckId: number;
+  /** Vehicles a minute on each road, track and water tile, and goods moved for people (traffic.ts). */
+  traffic?: Float32Array;
+  hauls?: Haul[];
   players: PlayerCity[];
   /** Service coverage per tile of road access: residents allowed by the nearest service, recomputed every few seconds. */
   coverage: Partial<Record<ServiceKind, Int32Array>>;

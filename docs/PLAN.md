@@ -125,10 +125,27 @@ games (~2008 in 26). Six of those games followed to 1995: Expansionists' roads a
 61% condition from 1980), so their drop is taken as noise for now. Nations with a depot have better roads than before (90%
 against 74%), but most rivals have none before 1980, under either rule.
 
-**Rail as a full link** (`src/sim/city/railLinks.ts`). A nation's finished stations on connected track join the road
+**Rail as a full link** (`src/sim/city/links.ts`). A nation's finished stations on connected track join the road
 networks they stand on (`city.comp` gets one id, worked out each second), so workers, power and water cross; offices
 and stations beside such track need no road. Crews make one trip by road and rail, changing at finished stations;
 goods still go by train, and materials for a site without a road by paid freight. Rivals still expand by road only.
+
+**Water as a full link, capacity and flow.** Docks join networks as stations do, per body of water (`water.ts`; before,
+all docks counted as one network and collected goods they could never ship). `traffic.ts` counts vehicles a minute on
+each tile (`CAPACITY`: road 90, rail and water 30; over it speed falls, never under 50%) and logs who sent what to whom
+for the player only. The limits sit just under the busiest tiles of AI games (peaks 80–107), so they shape the late game
+more than the early one. Four games x 18 years, before and after: the same numbers, but for one city-state's GDP (-0.6%).
+No 48-game tournament was run on it, and the late ages are untested. Roads were not what held towns back in those games:
+65–85% of trucks were busy and 7–17% of makers full, hence extra trucks (`TRUCKS`; rivals don't buy any yet).
+
+**Agreements** (`rights.ts`, `treaties.ts`). Mining rights (opinion 15, 20 years, 20% royalty, city-states too) and
+alliances (opinion 40, 10 years). Only the player proposes them. War seizes what stands abroad; when rights end, the
+mines stop but stay yours.
+
+**Seeing flows** (`src/ui/transport.ts`, drawn by `src/render/flowView.ts`): piles, arrows, hub reports, the chain behind
+a building. `flow().soon` adds the rated output and input of what is being built, and of what was finished in the last
+minute, which the averages don't show yet. Pins (`bottlenecks.ts`) go 8 s after the cause is gone (15 s for deliveries)
+instead of waiting for the average (35–180 s).
 
 **Pages behind the top bar.** Each figure leads to a page of the same shape: answer and buttons (`src/ui/answers.ts`),
 curves (`src/ui/curves.ts`), details, map. The curves come from `src/sim/city/trends.ts`: a point every 5 game

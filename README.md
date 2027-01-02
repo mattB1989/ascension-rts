@@ -39,9 +39,13 @@ original **Twin Shores** skirmish.
   cement, iron and steel, oil wells, refinery, goods factory; warehouses; oil power plants;
   pumping stations and water towers; markets, police, clinics, schools. Power and water reach
   buildings along the roads. Pollution, happiness, taxes and upkeep.
-- **Regions**: a Regional Office claims a neighbouring region. Link it by road, or by rail: a Rail Station at home,
-  track into the free region, and the office touching the track; builders ride there by train. A second station there,
-  once the region is yours, joins its streets to home: workers, power and water are shared, no road needed.
+- **Regions**: a Regional Office claims a neighbouring region. Roads, track and water all link places the same way;
+  track needs a Rail Station where it meets your streets, water a River Dock. Put the office on a road, beside the
+  track or on the shore (by water, any free shore your boats reach): builders come that way, and the card says what is
+  missing. A second station or dock there joins its streets to home: workers, power and water are shared.
+- **Flow and capacity**: each tile of road carries 90 vehicles a minute, track and water 30; beyond that everything on
+  it slows, down to half speed. 🚚 opens the transport page: trucks in use, where goods wait and why, and whether each
+  station, dock and airport does its job. A building's card buys it more trucks (₡400, then ₡30 a year; up to 4).
 - **Overseas trade (E4)**: a Trade Port on a coast that reaches the open sea; per good, import up
   to an amount and export everything above another; cargo ships sail in from the map edge; world
   prices drift. Ports only go where ships can reach. Without a port, the same rules trade
@@ -100,6 +104,9 @@ original **Twin Shores** skirmish.
   refinery, food or water from one or two buildings, undefended seats, its army and the
   counter. With a recent report, sabotage a building (it stops for half a year; agents are
   caught 35% of the time). A report on yourself costs half and lists what to fix.
+- **Mining rights**: a nation or city-state that likes you enough (15) lets you build quarries, mines and wells on its
+  land for 20 years, with the roads, track and stops to them; it gets 20% of the value. War seizes them.
+- **Alliances**: with a nation that likes you well (40): whoever attacks one of you is at war with both.
 - **Treaties (E5)**: rival nations keep an opinion of you. Propose a non-aggression pact (no
   war while it lasts), a research pact (both research 25% faster) or a trade agreement (trade
   with their town hall by truck, as with a city-state). Breaking a pact costs trust, and peace
@@ -181,8 +188,14 @@ original **Twin Shores** skirmish.
   how many of your houses have each, and what to do about what is missing.
 - **🧭 Explore** on a unit's card: it uncovers the map by itself. Troops come home to mend before their supplies run
   out, aircraft land to refuel, and both set out again until you give another order.
+- **🚚 Flows on the map**: arrows for goods on the move, a small chart of the stock at each building (red frame: full),
+  and roads, track and water coloured by traffic. Follow one good, or select a building to see only its own.
+- **🔗 Whole chain**: from a building or a bottleneck, everything behind it on the map and as a list, with the link
+  where the trouble starts and a button to fix it.
+- **Where it is heading**: a second arrow (▼⇢▲) on goods and in the economy chart, and a dashed end on the curves, count
+  what is being built (at full staff).
 - **Information**: click anything to see what it needs and why it isn't working; ❗ pins mark buildings that have
-  stopped (red) or can't keep up, with goods piling up (amber), and the guide card lists them with the fix;
+  stopped (red) or can't keep up, with goods piling up (amber); a pin turns into a green ✓ as soon as its cause is gone and disappears seconds later; the guide card lists them with the fix;
   a strip shows your stocks with a red ▼ less made than needed (hungry homes count), a green ● in balance or a blue ▲ made faster than used, and warns when one runs out within 5 years; 😊 opens what makes people unhappy, cause by cause, with the overlay that shows each and what helps; too little road upkeep is
   reported, with how many Maintenance Depots it takes; 📊 draws the economy as a
   flow chart (primary, secondary, tertiary, people) with short links in red, balanced ones in green, surpluses in blue and missing buildings marked; 📦 goods made

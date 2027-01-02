@@ -16,8 +16,10 @@ import { add, automatable, get, type Stock, type Truck } from './state.ts';
 import { exportDemand } from './trade.ts';
 import { dealFor, marketOf, settle, stateOffers, stateWants, theyCharge, theyPay } from './diplomacy.ts';
 import { canTrade } from './treaties.ts';
-import { RAIL, stationDemand } from './rail.ts';
-import { railSpeed, railTrip } from './railLinks.ts';
+import { BARGE, RAIL, stationDemand } from './rail.ts';
+import { crowding, noteHaul, pass, trucksOf } from './traffic.ts';
+import { isWaterTile } from './water.ts';
+import { linkTrip, railSpeed } from './links.ts';
 
 /** Inputs a factory keeps on hand: this many production cycles. */
 const INPUT_CYCLES = 4;
@@ -106,7 +108,7 @@ function newTruck(world: World, home: Building, kind: 'truck' | 'crew', path: nu
 function dispatchFrom(world: World, src: Building, idx: Map<number, Building[]>): void {
   const c = src.city!;
   const e = src.def.econ!;
-  if ((e.trucks ?? 0) <= c.trucksOut || c.access < 0) return;
+  if (trucksOf(src) <= c.trucksOut || c.access < 0) return;
   const goods = shippable(src);
   if (!goods.length) return;
   const isStore = !!e.storage;
@@ -192,7 +194,7 @@ function dispatchFrom(world: World, src: Building, idx: Map<number, Building[]>)
 function dispatchImport(world: World, src: Building, idx: Map<number, Building[]>): void {
   const c = src.city!;
   const e = src.def.econ!;
-  if ((e.trucks ?? 0) <= c.trucksOut || c.access < 0 || !e.storage) return;
+  if (trucksOf(src) <= c.trucksOut || c.access < 0 || !e.storage) return;
   const pc = world.city!.players[src.owner]!;
   const states = Object.keys(pc.deals).map(Number);
   if (!states.length) return;
@@ -233,9 +235,9 @@ function dispatchCrews(world: World, home: Building, idx: Map<number, Building[]
   });
   let path: number[] | null = null;
   if (site) path = pathTo(world, end);
-  else if (world.city!.railCount && world.buildings.some((b) => wanted(b) && b.city!.comp === c.comp)) {
-    // None by road: by rail, for a site on the same joined-up network.
-    const trip = railTrip(world, home, idx, MAX_TRIP, (b) => wanted(b) && b.city!.comp === c.comp);
+  else if (world.buildings.some((b) => wanted(b) && b.city!.comp === c.comp)) {
+    // None by road: by rail or boat, for a site on the same joined-up network.
+    const trip = linkTrip(world, home, idx, MAX_TRIP, (b) => wanted(b) && b.city!.comp === c.comp);
     if (trip) ({ site, path } = trip);
   }
   if (!site || !path) return;
@@ -321,6 +323,7 @@ export function freight(world: World): void {
     const n = Math.min(need, Math.floor(get(from.city!.stock, short)), Math.floor(pc.credits / FREIGHT.perUnit));
     if (n < 1) continue;
     add(from.city!.stock, short, -n);
+    noteHaul(world, b.owner, from.id, b.id, short, n, 'freight');
     if (b.complete) add(c.stock, short, n);
     else add(c.delivered, short, n);
     pc.credits -= n * FREIGHT.perUnit;
@@ -366,13 +369,15 @@ export function moveTrucks(world: World): void {
       continue;
     }
     const last = t.path.length - 1;
-    // Worn roads slow trucks down. Crews may ride the rails for part of their way.
+    // Worn roads slow trucks down. Crews may go by rail or boat for part of their way.
     const here = t.path[Math.min(last, Math.floor(t.pos))]!;
-    const step = t.kind === 'crew' && !city.road[here] && city.rail[here] ? railSpeed(world, here) * DT : base * (ROAD.worstSpeed + (1 - ROAD.worstSpeed) * city.condition[here]!);
+    // Crowded ones slow everyone down.
+    const step = city.road[here] || t.kind !== 'crew' ? base * (ROAD.worstSpeed + (1 - ROAD.worstSpeed) * city.condition[here]!) * crowding(city, here, 'road')
+      : city.rail[here] ? railSpeed(world, here) * DT * crowding(city, here, 'rail') : BARGE.speed * DT * crowding(city, here, 'water');
     const next = Math.min(last, t.pos + step);
     // A road (or a crew's track) taken away under the truck: it gives up and its cargo goes back home.
     const k = Math.min(last, Math.ceil(next));
-    if (!city.road[t.path[k]!] && !(t.kind === 'crew' && city.rail[t.path[k]!])) {
+    if (!city.road[t.path[k]!] && !(t.kind === 'crew' && (city.rail[t.path[k]!] || isWaterTile(world.map, t.path[k]!)))) {
       if (t.phase === 'out' && t.good) {
         const dest = world.getBuilding(t.to);
         if (dest?.city) add(dest.city.incoming, t.good, -t.amount);
@@ -383,6 +388,7 @@ export function moveTrucks(world: World): void {
     // Every truck wears the road it drives onto.
     if (Math.floor(next) !== Math.floor(t.pos)) {
       const tile = t.path[Math.floor(next)]!;
+      pass(city, tile);
       if (city.road[tile]) {
         city.condition[tile] = Math.max(0, city.condition[tile]! - ROAD.truckWear);
         const pc = city.players[t.owner]!;
@@ -416,6 +422,7 @@ export function moveTrucks(world: World): void {
         settle(world, dest.owner, t.owner, cost);
         t.good = g;
         t.amount = n;
+        noteHaul(world, t.owner, dest.id, t.home, g, n, 'truck');
       }
       t.buy = null;
       turnBack(t);
@@ -423,6 +430,7 @@ export function moveTrucks(world: World): void {
     }
     if (dest?.city && t.good) {
       add(dest.city.incoming, t.good, -t.amount);
+      noteHaul(world, t.owner, t.home, dest.id, t.good, t.amount, 'truck');
       if (dest.owner !== t.owner) {
         // Selling to a city-state.
         settle(world, t.owner, dest.owner, t.amount * theyPay(world, dest.owner, t.good));

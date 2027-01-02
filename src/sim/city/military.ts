@@ -13,6 +13,7 @@ import { armyFactor } from './policies.ts';
 import { MAX_QUEUE, type Building, type Unit } from '../types.ts';
 import type { World } from '../world.ts';
 import { exploreRegion } from './economy.ts';
+import { seizeAbroad } from './rights.ts';
 import { get } from './state.ts';
 
 /** Is `a` at war with `b`? (economy game; in skirmish everyone else is an enemy) */
@@ -29,6 +30,7 @@ export function setWar(world: World, a: number, b: number, on: boolean): void {
   if (on) {
     const start = (world.city!.warStart ??= world.players.map(() => world.players.map(() => 0)));
     start[a]![b] = start[b]![a] = world.time;
+    seizeAbroad(world, a, b);
   }
   // Any standing offers of peace between them are settled either way.
   const city = world.city!;

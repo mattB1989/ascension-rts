@@ -132,8 +132,8 @@ population tops out.
 | Network | Carries | Ages | Notes |
 |---|---|---|---|
 | **Roads**: dirt → paved → highway | Trucks, buses, military vehicles | Modern+ | Drawn by dragging (the wall-line tool). Capacity per tier; congestion slows everything on it |
-| **Rail** + stations | Freight and passenger trains | Modern+ | High capacity, long distance. Stations need road links |
-| **Ports, river docks** | Ships, barges | Modern+ | Rivers carry barges; blockades close ports |
+| **Rail** + stations | Freight and passenger trains | Modern+ | High capacity, long distance. Links places as a road does, through stations |
+| **Ports, river docks** | Ships, barges | Modern+ | Rivers carry barges and link places as a road does, through docks; blockades close ports |
 | **Pipelines** | Oil, fuel | Modern+ | Cheap and fast for liquids; easy to sabotage |
 | **Power grid**: lines, substations | Power | Modern+ | Plants feed the grid; blackouts propagate when a line is cut |
 | **Airports** | Passengers, light freight, mail | Digital+ | Also military airfields |
@@ -179,7 +179,7 @@ big you can get.
 treaties, shared enemies, border tension, broken promises and war.
 
 **Treaties:** trade agreement (lower tariffs), open borders, research pact (both sides gain
-research speed), defensive alliance, non-aggression pact, peace treaty (with regions,
+research speed), defensive alliance, mining rights (your mines on their land, for a royalty), non-aggression pact, peace treaty (with regions,
 reparations or tribute as terms). Opposite tools: embargo, sanctions, declaring war.
 
 **Five ways a region changes hands:**

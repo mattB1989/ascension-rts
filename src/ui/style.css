@@ -1604,3 +1604,22 @@ button.eco-card:hover { background: #243140; }
 .info-problem .mini { padding: 2px 8px; }
 .goods.skills { font-size: 13px; }
 .goods.skills td:last-child, .goods.skills th:last-child { text-align: left; padding-left: 12px; }
+
+/* Where things stand once what is being built works. */
+.goodsbar i.soon { opacity: 0.85; margin-left: 1px; }
+.eco-link path.soon { stroke-dasharray: 7 7; stroke-opacity: 1; }
+.eco-link path.soon.fit { stroke: var(--fit); }
+.eco-link path.soon.up { stroke: var(--over); }
+.eco-link path.soon.down { stroke: var(--short); }
+.curve .hope { fill: none; stroke-width: 2; stroke-dasharray: 5 4; }
+
+/* The chain behind a building, and treaties on offer. */
+.chain-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; padding: 5px 8px; border-left: 3px solid var(--fit); border-radius: 6px; background: rgba(255, 255, 255, 0.04); }
+.chain-row > div { flex: 1; min-width: 0; }
+.chain-row.slow { border-color: #ffb347; }
+.chain-row.stopped, .chain-row.missing { border-color: #ff6a5a; }
+.chain-row.imported { border-color: #5aa8ff; }
+.chain-row.culprit { background: rgba(255, 106, 90, 0.16); outline: 1px solid rgba(255, 255, 255, 0.5); }
+.treaty-row { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }
+.treaty-row > div { flex: 1; }
+.chain-row .mini, .treaty-row .mini { flex: none; width: auto; white-space: nowrap; padding: 2px 8px; }

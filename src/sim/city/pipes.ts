@@ -8,6 +8,7 @@ import type { GoodId } from '../../data/goods.ts';
 import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
 import { roadAllowed } from './roads.ts';
+import { noteHaul } from './traffic.ts';
 import { add, get } from './state.ts';
 
 export const PIPE = {
@@ -122,6 +123,7 @@ export function updatePipes(world: World, demand: (b: Building, g: GoodId) => nu
           const n = Math.min(want - got, get(s.city!.stock, g));
           if (n <= 0) continue;
           add(s.city!.stock, g, -n);
+          noteHaul(world, c.owner, s.id, c.id, g, n, 'pipe');
           got += n;
           if (got >= want) break;
         }

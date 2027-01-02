@@ -1,5 +1,5 @@
-// Treaties between nations (DESIGN.md §8): non-aggression pacts, research pacts
-// and trade agreements, proposed by one side and accepted or refused by the
+// Treaties between nations (DESIGN.md §8): trade agreements, mining rights (city-states
+// sign those too), research pacts, non-aggression pacts and alliances, proposed by one side and accepted or refused by the
 // other. AI nations decide at once, by how they feel about you and the balance
 // of power. Ending a war works the same way: you offer peace, they decide.
 
@@ -7,9 +7,10 @@ import { YEAR_SECONDS } from '../../data/goods.ts';
 import type { World } from '../world.ts';
 import { DIPLO, isCityState, newRelations, relationsOf, type Relations } from './diplomacy.ts';
 import { atWar, reparations, setWar } from './military.ts';
+import { ROYALTY } from './rights.ts';
 import { PERSONALITIES } from '../../ai/cityBot.ts';
 
-export type TreatyKind = 'peace' | 'research' | 'trade';
+export type TreatyKind = 'trade' | 'mining' | 'research' | 'peace' | 'alliance';
 
 export interface Treaty {
   a: number;
@@ -20,10 +21,15 @@ export interface Treaty {
 }
 
 export const TREATIES: Record<TreatyKind, { name: string; years: number; opinion: number; text: string }> = {
-  peace: { name: 'Non-aggression pact', years: 10, opinion: 0, text: 'Neither side may declare war while it lasts.' },
-  research: { name: 'Research pact', years: 5, opinion: 20, text: 'Both sides research 25% faster.' },
   trade: { name: 'Trade agreement', years: 10, opinion: 5, text: 'Your trucks may trade with their town hall, as with a city-state (set deals per good).' },
+  mining: { name: 'Mining rights', years: 20, opinion: 15, text: `Build mines, wells and quarries on their land, with roads, track, stations and docks to bring it home. They get ${ROYALTY * 100}% of its value, and like you more for it.` },
+  research: { name: 'Research pact', years: 5, opinion: 20, text: 'Both sides research 25% faster.' },
+  peace: { name: 'Non-aggression pact', years: 10, opinion: 0, text: 'Neither side may declare war while it lasts.' },
+  alliance: { name: 'Alliance', years: 10, opinion: 40, text: 'Neither attacks the other, and whoever attacks one is at war with both.' },
 };
+
+/** Treaties a city-state signs (it trades with anyone already, and fights nobody). */
+export const WITH_STATES: readonly TreatyKind[] = ['mining'];
 
 /** Research bonus per research pact. */
 export const RESEARCH_PACT_BONUS = 0.25;
@@ -145,10 +151,10 @@ function armySize(world: World, player: number): number {
 export function treatyProblem(world: World, from: number, to: number, kind: TreatyKind): string | null {
   const them = world.players[to];
   if (!them || them.defeated || from === to) return 'Nobody to sign with';
-  if (them.role !== 'nation' && them.role !== 'human') return 'Only nations sign treaties';
+  if (them.role === 'cityState' ? !WITH_STATES.includes(kind) : them.role !== 'nation' && them.role !== 'human') return 'Only nations sign treaties';
   if (atWar(world, from, to)) return 'You are at war: offer peace first';
   if (hasTreaty(world, from, to, kind)) return 'Already signed';
-  if (kind === 'trade' && embargoBetween(world, from, to)) return 'An embargo stands between you: lift it first';
+  if ((kind === 'trade' || kind === 'mining') && (embargoBetween(world, from, to) || (isCityState(world, to) && honouredEmbargo(world, to, from) >= 0))) return 'An embargo stands between you: lift it first';
   const op = opinionOf(world, to, from);
   const bot = world.city!.bots.find((b) => b.player === to);
   const need = TREATIES[kind].opinion + (kind === 'peace' && bot?.difficulty === 'hard' ? 25 : 0) + (bot?.personality ? PERSONALITIES[bot.personality].treaty : 0);
@@ -175,10 +181,27 @@ export function cancelTreaty(world: World, from: number, to: number, kind: Treat
   const before = city.treaties.length;
   city.treaties = city.treaties.filter((t) => !(t.kind === kind && ((t.a === from && t.b === to) || (t.a === to && t.b === from))));
   if (city.treaties.length === before) return;
-  changeOpinion(world, to, from, kind === 'peace' ? -40 : -15);
-  if (kind === 'peace') for (const p of world.players) if (p.id !== from && p.id !== to) changeOpinion(world, p.id, from, -10);
+  changeOpinion(world, to, from, binding(kind) ? -40 : -15);
+  if (binding(kind)) for (const p of world.players) if (p.id !== from && p.id !== to) changeOpinion(world, p.id, from, -10);
   world.emit({ kind: 'notify', player: to, text: `📜 ${world.players[from]!.name} ended the ${TREATIES[kind].name.toLowerCase()}` });
   world.emit({ kind: 'notify', player: from, text: `📜 You ended the ${TREATIES[kind].name.toLowerCase()} with ${world.players[to]!.name}` });
+}
+
+/** Breaking one of these is breaking your word in everyone's eyes. */
+export const binding = (kind: TreatyKind): boolean => kind === 'peace' || kind === 'alliance';
+
+/** Have these two promised not to attack each other? */
+export const sworn = (world: World, a: number, b: number): boolean => hasTreaty(world, a, b, 'peace') || hasTreaty(world, a, b, 'alliance');
+
+/** `by` has attacked `on`: the allies of `on` go to war with it, unless they have given `by` their word too. */
+export function callAllies(world: World, by: number, on: number): void {
+  for (const p of world.players) {
+    if (p.id === by || p.id === on || p.defeated || !hasTreaty(world, on, p.id, 'alliance') || atWar(world, by, p.id) || sworn(world, by, p.id)) continue;
+    const city = world.city!;
+    setWar(world, by, p.id, true);
+    city.treaties = city.treaties.filter((t) => !((t.a === by && t.b === p.id) || (t.a === p.id && t.b === by)));
+    world.emit({ kind: 'notify', player: -1, text: `🛡 ${p.name} stands by its ally ${world.players[on]!.name}: at war with ${world.players[by]!.name}` });
+  }
 }
 
 /** Offer to end a war. City-states always accept; nations when the war is long or going badly for them. */

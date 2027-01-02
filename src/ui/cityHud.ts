@@ -54,9 +54,14 @@ import { TREND_EVERY, type TrendPoint } from '../sim/city/trends.ts';
 import { BottleneckWatch, type Bottleneck } from './bottlenecks.ts';
 import { flow, flows, RUNNING_OUT, TONE_MARK, yearsText, type Flow } from './flows.ts';
 import { arrows, chainGoods, chainGround, chainOf, fleet, flowGround, hasChain, hubReport, hubReports, inAndOut, linkNote, piles, type Arrow, type ChainNode, type Pile } from './transport.ts';
-import { CAPACITY, TRUCKS, truckProblem, trucksOf } from '../sim/city/traffic.ts';
+import { CAPACITY, trainProblem, TRAINS, trainsOf, TRUCKS, truckProblem, trucksOf } from '../sim/city/traffic.ts';
 import { mayMine, ROYALTY } from '../sim/city/rights.ts';
 import { isHub } from '../sim/city/rail.ts';
+import { shortOf, towns } from './towns.ts';
+import { shareAddress } from './share.ts';
+import { expansion, type ExpandOption } from './expand.ts';
+import { balances, lackFinder, pairings, wholeChain, type Lack } from './ratios.ts';
+import { SURVEY } from '../sim/city/survey.ts';
 import { reachOf, reachPreview, type ReachPreview } from './reach.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -87,7 +92,7 @@ const TOOL_INFO: Record<string, { name: string; text: string }> = {
   bulldoze: { name: 'Bulldozer', text: 'Drag over roads and railways to remove them, or click a building to demolish it. No refunds; Ctrl+Z puts it back.' },
 };
 
-type PanelKind = 'transport' | 'chain' | 'advice' | 'economy' | 'good' | 'people' | 'jobs' | 'power' | 'history' | 'mood' | 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help' | 'welcome';
+type PanelKind = 'expand' | 'ratios' | 'transport' | 'chain' | 'advice' | 'economy' | 'good' | 'people' | 'jobs' | 'power' | 'history' | 'mood' | 'goods' | 'budget' | 'trade' | 'diplomacy' | 'intel' | 'policy' | 'ages' | 'menu' | 'help' | 'welcome';
 
 const fmt = (n: number) => (Math.abs(n) >= 10000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`);
 const sign = (n: number) => (n >= 0 ? `+${fmt(n)}` : `−${fmt(-n)}`);
@@ -162,6 +167,7 @@ export class CityHud {
   /** Save / load / new game, provided by main. */
   onSave: () => void = () => {};
   onLoad: () => void = () => {};
+  onSaveFile: () => void = () => {};
   onNew: () => void = () => {};
   hasSave: () => boolean = () => false;
   /** Replays: whether this game can be replayed, and how. */
@@ -245,6 +251,7 @@ export class CityHud {
       this.btn('🧭', 'Advice: everything worth doing now, most urgent first', () => this.togglePanel('advice')),
       this.btn('🗺', 'Overlays: land, water, power, services, happiness, pollution', () => this.overlayBar.classList.toggle('hidden')),
       this.btn('📊', 'Economy: how goods flow from raw materials to your people, and where they get stuck', () => this.togglePanel('economy')),
+      this.btn('🔭', 'Explore and expand: which regions have the minerals you need, and how to get them', () => this.togglePanel('expand')),
       this.btn('🚚', 'Transport: trucks, stations and docks, and where goods wait for them', () => this.togglePanel('transport')),
       this.btn('📦', 'Goods: stock, made and used', () => this.togglePanel('goods')),
       this.btn('🔬', 'Ages, research and ways to win', () => this.togglePanel('ages')),
@@ -448,6 +455,34 @@ export class CityHud {
         this.overlayBar.classList.remove('hidden');
         this.renderOverlayBar();
         break;
+      case 'hauler':
+      case 'unhauler':
+        this.game.issue({ kind: 'hauler', player: this.game.humanPlayer, building: Number(arg), more: a === 'hauler' });
+        this.lastInfo = '';
+        this.lastPanel = '';
+        break;
+      case 'survey':
+        this.game.issue({ kind: 'survey', player: this.game.humanPlayer, region: Number(arg) });
+        this.expandAt = -1;
+        this.lastPanel = '';
+        this.lastInfo = '';
+        break;
+      case 'office': {
+        // At this very spot: the page has checked it.
+        const [x, y] = arg.split(',').map(Number);
+        this.action('build', 'regional_office');
+        if (this.input.placing?.type !== 'regional_office') break;
+        this.input.holdPlacement(x!, y!);
+        this.input.lookAt(x!, y!);
+        this.toast('Click to build here, or move the mouse to choose another spot');
+        break;
+      }
+      case 'look': {
+        const [x, y] = arg.split(',').map(Number);
+        this.input.lookAt(x!, y!);
+        this.onAlert(x!, y!);
+        break;
+      }
       case 'truck':
       case 'untruck':
         this.game.issue({ kind: 'truck', player: this.game.humanPlayer, building: Number(arg), more: a === 'truck' });
@@ -640,6 +675,9 @@ export class CityHud {
         this.onSave();
         this.lastPanel = '';
         break;
+      case 'save-file':
+        this.onSaveFile();
+        break;
       case 'load':
         this.onLoad();
         break;
@@ -727,7 +765,7 @@ export class CityHud {
         const list = depositsSeen(this.world, this.game.humanPlayer, kind);
         const name = DEPOSIT_NAMES[kind as 1];
         if (!list.length) {
-          this.toast(`No free ${name.toLowerCase()} on the land you have explored: claim regions or send a unit to 🧭 Explore`);
+          this.toast(`No free ${name.toLowerCase()} on the land you have explored: have a region surveyed (🔭), or send a unit to 🧭 Explore`);
           break;
         }
         this.depositAt = { kind, i: this.depositAt.kind === kind ? (this.depositAt.i + 1) % list.length : 0 };
@@ -948,7 +986,7 @@ export class CityHud {
       if (this.flowGood && !moving.includes(this.flowGood)) moving.push(this.flowGood);
       html += `<div class="find-row"><button class="mini ${this.flowGood ? '' : 'on'}" data-action="flow-good" data-arg="">All goods</button>${moving.map((g) => `<button class="mini ${this.flowGood === g ? 'on' : ''}" data-action="flow-good" data-arg="${g}" title="Follow only ${esc(GOODS[g].name.toLowerCase())}">${GOODS[g].icon}</button>`).join('')}<button class="mini" data-action="panel" data-arg="transport">🚚 Transport</button></div>`;
     }
-    if (shown === 'land') html += this.depositButtons();
+    if (shown === 'land') html += `${this.depositButtons()}<div class="find-row"><button class="mini" data-action="panel" data-arg="expand">🔭 Where to expand</button></div>`;
     if (html === this.lastOverlayBar) return;
     this.lastOverlayBar = html;
     this.overlayBar.innerHTML = html;
@@ -1229,6 +1267,16 @@ export class CityHud {
       const id = b.dataset.id!;
       const price = id === 'road' ? ROAD.cost : id === 'rail' ? RAIL.cost : id === 'maglev' ? RAIL.maglevCost : id === 'pipe' ? PIPE.cost : id === 'bulldoze' ? 0 : buildingDef(id as BuildingTypeId).econ?.credits ?? 0;
       b.classList.toggle('disabled', price > credits);
+      // Open, but no use yet: dimmed, with what is missing. It can still be built.
+      const lacks = b.classList.contains('locked') ? [] : this.lacks(id);
+      const marks = lacks.map((l) => l.icon).join('');
+      if ((b.dataset.lacks ?? '') !== marks) {
+        b.dataset.lacks = marks;
+        b.classList.toggle('lacking', !!marks);
+        const tag = b.querySelector('.pal-lack') ?? b.appendChild(Object.assign(document.createElement('span'), { className: 'pal-lack' }));
+        tag.textContent = marks ? `needs ${marks}` : '';
+        b.title = `${lacks.map((l) => `${l.text}.`).join(' ')} ${buildingDef(id as BuildingTypeId)?.description ?? ''}`.trim();
+      }
       b.classList.toggle('on', id === active);
     }
   }
@@ -1335,6 +1383,28 @@ export class CityHud {
   }
 
   /** A workplace whose kind of people you lack: say so, and where they come from. */
+  /** What it would stand still without (people are said by staffHtml). */
+  private lackHtml(type: string): string {
+    return this.lacks(type).filter((l) => l.icon !== '👷').map((l) => `<div class="info-problem">${l.icon} ${esc(l.text)}. ${l.build ? this.buildButton(l.build) : ''}${l.good ? ` <button class="mini inline" data-action="panel" data-arg="trade">🚢 Import</button>` : ''}</div>`).join('');
+  }
+
+  private lacksAt = -1;
+  private lacksOf: (type: string) => Lack[] = () => [];
+  private readonly lacksKnown = new Map<string, Lack[]>();
+
+  /** What a building lacks, looked up once a second of game time. */
+  private lacks(type: string): Lack[] {
+    const at = Math.floor(this.world.tick / 15);
+    if (at !== this.lacksAt) {
+      this.lacksAt = at;
+      this.lacksKnown.clear();
+      this.lacksOf = lackFinder(this.world, this.game.humanPlayer);
+    }
+    let list = this.lacksKnown.get(type);
+    if (!list) this.lacksKnown.set(type, (list = this.lacksOf(type)));
+    return list;
+  }
+
   private staffHtml(type: string): string {
     const j = (BUILDINGS as Record<string, BuildingDef | undefined>)[type]?.econ?.jobs;
     const have = j ? Math.floor(this.world.city!.players[this.game.humanPlayer]!.population[j.tier]) : 0;
@@ -1388,6 +1458,7 @@ export class CityHud {
       return `<${act ? 'button' : 'div'} class="eco-card ${n.health}" ${act} title="${esc([n.title, n.note, n.fix].filter(Boolean).join('. '))}" style="left:${n.x}px;top:${n.y.toFixed(0)}px;width:${CARD}px;height:${n.h}px"><b>${n.icon} ${esc(n.title)}</b>${n.lines.map((t) => `<span>${esc(t).replace(/▲/g, '<i class="up">▲</i>').replace(/▼/g, '<i class="down">▼</i>').replace(/●/g, '<i class="fit">●</i>')}</span>`).join('')}${n.note ? `<em>${mark}${esc(n.note)}</em>` : ''}</${act ? 'button' : 'div'}>`;
     }).join('');
     return `<h3>Economy</h3>
+      <div class="find-row"><button class="mini" data-action="panel" data-arg="ratios">⚖ How many of what</button></div>
       <div class="eco-legend muted"><span><i class="down"></i>▼ too little: add what makes it</span><span><i class="fit"></i>● in balance</span><span><i class="up"></i>▲ too much: add what uses it, or sell it</span><span><i></i>not moving yet</span><span>Thicker: more a minute. Thin dashes: not measured. Dashes in a second colour, and ⇢: how it will stand once what is being built works. Click a line for the page about that good, a card to see it on the map.</span> <button class="mini" data-action="panel" data-arg="goods">📦 As a table</button></div>
       <div class="eco" style="width:${g.width}px;height:${g.height}px">${heads}<svg width="${g.width}" height="${g.height}">${lines}</svg>${cards}</div>
       <div class="eco-problems">${this.roadsHtml()}${this.problemsHtml(6) || '<p class="muted">✓ No bottlenecks right now.</p>'}</div>`;
@@ -1407,9 +1478,51 @@ export class CityHud {
     return `<h3>🚚 Transport</h3>
       <div class="answer is-${share > 0.85 ? 'down' : 'fit'}"><b>${f.out} of ${f.trucks} trucks on the road${share > 0.85 ? ': hardly any left to send' : ''}</b><p>Trucks belong to buildings: most makers have 1, the Town Hall 2, a Warehouse 3. For more, click a building and press + Truck (up to ${TRUCKS.most} extra), or build a Warehouse close to where goods wait, so each trip is short.</p></div>
       <div class="answer-maps"><button class="mini ${this.overlay === 'flow' ? 'on' : ''}" data-action="heat" data-arg="flow">🗺 Show flows and piles</button>${this.mapButton('roads', 'Road wear')}</div>
-      <h4>Roads</h4><p class="${f.crowded ? 'warn' : 'muted'}">${f.crowded && f.worst ? `${f.crowded} road tiles carry more than ${CAPACITY.road} vehicles a minute, so everyone on them slows down. ${show(f.worst)} Move some of it by rail or water, or make things closer to where they are used.` : `No road is too crowded (each carries ${CAPACITY.road} vehicles a minute at full speed).`}</p>${this.roadsHtml()}
+      <h4>Roads</h4><p class="${f.crowded ? 'warn' : 'muted'}">${f.crowded && f.worst ? `${f.crowded} road tiles carry more than ${CAPACITY.road} vehicles a minute, so everyone on them slows down. ${show(f.worst)} Move some of it by rail or water, or make things closer to where they are used.` : `No road is too crowded (each carries ${CAPACITY.road} vehicles a minute at full speed).`}</p><p class="muted">At most, in goods a minute: road ${CAPACITY.road * 10}, water ${CAPACITY.water * 40}, track ${CAPACITY.rail * 60}. What a line really carries is up to its trains and barges: one comes with each station or dock, and its card sells more.</p>${this.roadsHtml()}
       <h4>Where goods wait</h4>${waiting || '<p class="muted">✓ Nothing is piling up where it is made.</p>'}
       <h4>Stations, docks and airports</h4>${rows || '<p class="muted">None yet. A pair of them, on the same track or water, moves big loads without using the roads, and links towns as a road does.</p>'}`;
+  }
+
+  private expandAt = -1;
+  private expandList: ReturnType<typeof expansion> | null = null;
+
+  /** Regions to go for: what lies there, what you lack, and the next step for each. */
+  private expandHtml(): string {
+    const me = this.game.humanPlayer;
+    const at = Math.floor(this.world.tick / 45);
+    if (at !== this.expandAt || !this.expandList) {
+      this.expandAt = at;
+      this.expandList = expansion(this.world, me);
+    }
+    const { lacking, options } = this.expandList;
+    const row = (o: ExpandOption) => {
+      const has = [...o.minerals.map((m) => `<span class="${m.lacking ? 'pos' : ''}" title="${m.tiles} free tiles${m.lacking ? ': you have none on your land' : ''}">${m.icon} ${m.name}${m.tiles >= 40 ? ' (plenty)' : m.tiles < 12 ? ' (little)' : ''}</span>`), o.fertile >= 40 ? '🌾 farmland' : '', o.river ? '〰 river' : '', o.coast ? '🌊 coast' : ''].filter(Boolean).join(' · ');
+      const who = o.owner >= 0 ? `belongs to ${esc(this.world.players[o.owner]!.name)}` : o.next ? 'free, next to you' : 'free';
+      const acts = [`<button class="mini" data-action="look" data-arg="${o.x},${o.y}">Show</button>`];
+      if (o.survey !== undefined) acts.push(`<button class="mini ${o.survey ? 'disabled' : ''}" data-action="survey" data-arg="${o.region}" title="${esc(o.survey ?? 'Surveyors map the whole region')}">🔭 Survey ₡${SURVEY.price}</button>`);
+      if (o.spot) acts.push(this.ageLock('regional_office') ? this.buildButton('regional_office') : `<button class="mini primary" data-action="office" data-arg="${o.spot[0]},${o.spot[1]}">Claim it</button>`);
+      else if (o.owner >= 0 && o.minerals.length && !o.rights) acts.push(this.treatyButton(o.owner, 'mining', '⛏ Ask for mining rights'));
+      return `<div class="advice sev${o.minerals.some((m) => m.lacking) ? 2 : 1}"><div class="advice-head"><b>${esc(o.name)}</b><span class="muted">${who}${o.seen < 0.97 ? ` · ${Math.round(o.seen * 100)}% explored` : ''}${o.rights ? ' · ⛏ you may dig here' : ''}</span></div>
+        <div>${has || `<span class="muted">${o.seen < 0.5 ? 'Not explored enough to tell' : 'No free minerals'}</span>`}</div>${o.link ? `<div class="muted">${esc(o.link)}</div>` : ''}<div class="find-row">${acts.join('')}</div></div>`;
+    };
+    return `<h3>🔭 Explore and expand</h3>
+      <div class="answer is-${lacking.length ? 'down' : 'fit'}"><b>${lacking.length ? `No free ${esc(lacking.join(', '))} on your land` : 'Your land has every mineral'}</b><p>Best regions first; what you lack is in green. To uncover more: <b>survey</b> a region next to what you know, or train a unit (⚔ Military, Barracks) and press <b>🧭 Explore</b> on its card: it scouts by itself for free.</p></div>
+      <div class="answer-maps">${this.mapButton('land', 'Deposits on the map')}</div>
+      ${options.slice(0, 14).map(row).join('') || '<p class="muted">No other regions known.</p>'}`;
+  }
+
+  /** What goes with what, in whole buildings, and whether yours add up. */
+  private ratiosHtml(): string {
+    const me = this.game.humanPlayer;
+    const pc = this.world.city!.players[me]!;
+    const mine = balances(this.world, me).map((b) => `<tr><td><button class="mini inline" data-action="panel" data-arg="good:${b.good}">${GOODS[b.good].icon} ${esc(GOODS[b.good].name)}</button></td><td>${Math.round(b.could)}</td><td>${Math.round(b.wants)}</td><td>${b.more && b.maker ? `<span class="warn">${esc(countOf(b.more, b.maker.name).replace(' ', b.makers ? ' more ' : ' '))}</span>` : b.wants < 0.5 ? `<span class="muted">${b.good === 'lumber' || b.good === 'concrete' || b.good === 'steel' ? 'only building sites' : 'nobody uses it'}</span>` : '✓'}</td></tr>`).join('');
+    const rows = CITY_PALETTE.flatMap((t) => t.items).filter((id) => {
+      const d = (BUILDINGS as Record<string, BuildingDef | undefined>)[id];
+      return d?.econ?.recipe && Object.keys(d.econ.recipe.in).length && AGES[d.age].index <= pc.age;
+    }).map((id) => `<div class="advice sev1"><div class="advice-head"><b>${esc(buildName(id))}</b></div><div>${pairings(this.world, me, id).map(esc).join('<br>')}</div><div class="muted">All that stands behind one: ${wholeChain(this.world, me, id).map(([d, n]) => `${n < 0.95 ? n.toFixed(1) : Math.round(n * 10) / 10} ${esc(d.name)}`).join(', ')}</div></div>`).join('');
+    return `<h3>⚖ How many of what</h3><p class="muted">At full staff, with power and trucks to match, and mines and farms as good as the ones you have (on good land where you have none yet).</p>
+      <h4>Yours, sites included</h4><table class="goods"><tr><th></th><th>Could make</th><th>Could use</th><th>Build</th></tr>${mine}</table>
+      <h4>What goes with what</h4>${rows}`;
   }
 
   /** The chain behind a building, as an indented list: where the trouble starts comes first. */
@@ -1603,6 +1716,7 @@ export class CityHud {
       ${this.curves('jobs', [{ gap: true, atLeast: 10, curves: [['Workers', LINE.have, (p) => p.workforce], ['Jobs', LINE.want, (p) => p.jobs, false, soon.jobsSoon ? soon.jobs + soon.jobsSoon : undefined]] }])}
       <p class="muted">Blue: more workers than jobs. Red: more jobs than workers.</p>
       <table class="goods"><tr><th></th><th>Workers</th><th>Employed</th><th>Jobs</th></tr>${TIERS.filter((t) => t.id <= 1 || pc.workforce[t.id] > 0 || pc.jobs[t.id] > 0).map((t) => `<tr><td>${t.name}</td><td>${pc.workforce[t.id]}</td><td>${pc.employed[t.id]}</td><td>${pc.jobs[t.id]}</td></tr>`).join('')}</table>
+      <h4>Town by town</h4><p class="muted">A town is everything on roads that join up, or that stations or docks link. People work anywhere in theirs, however far, and nowhere else.</p>${towns(w, me).slice(0, 8).map((t) => `<div class="use-row"><b>${esc(t.name)}</b><span class="${t.cause.some((k) => k === 'roads') ? 'neg' : t.text ? 'warn' : 'muted'}">${esc(t.text || 'People and jobs match')}</span><button class="mini" data-action="look" data-arg="${t.at.x},${t.at.y}">Show</button>${t.join ? `<button class="mini" data-action="look" data-arg="${t.join.x},${t.join.y}">Gap</button>` : ''}</div>`).join('')}
       ${rows ? `<h4>Short of workers</h4>${rows}` : ''}`;
   }
 
@@ -1711,7 +1825,7 @@ export class CityHud {
       : type === 'road' || type === 'rail' || type === 'maglev' || type === 'pipe' || type === 'bulldoze' || type === 'house' ? 'Drag to draw. Right click or Esc to stop.' : 'Click to place (Shift: keep placing). Right click or Esc to cancel.';
     const btns = `${touch ? `<button class="cmd primary ${problem ? 'disabled' : ''}" data-action="confirm">✓ Build</button>` : ''}<button class="cmd" data-action="cancel">✕ ${touch ? 'Cancel' : 'Stop'}</button>`;
     return `<div class="card-head"><div class="card-title">${esc(name)}</div><div class="card-status">${esc(info)}</div></div>
-      <div class="info-text">${esc(text)}</div>${extra}${def ? this.staffHtml(type) + this.relatedHtml(type) : ''}${this.siteKeyHtml(type)}${this.reachHtml()}${this.linkHtml(type)}
+      <div class="info-text">${esc(text)}</div>${extra}${def ? this.staffHtml(type) + this.lackHtml(type) + this.pairHtml(type) + this.relatedHtml(type) : ''}${this.siteKeyHtml(type)}${this.reachHtml()}${this.linkHtml(type)}
       ${problem ? `<div class="info-problem">${esc(problem)}</div>` : ''}
       <div class="card-hint">${hint}</div><div class="info-actions">${btns}</div>`;
   }
@@ -1744,6 +1858,21 @@ export class CityHud {
     if (hasChain(b.def)) maps.push(`<button class="mini ${this.overlay === 'chain' && this.chainType === b.type ? 'on' : ''}" data-action="chain" data-arg="${b.type}">🔗 Whole chain</button>`);
     if (n || hasChain(b.def)) rows.push(`<div class="find-row">${maps.join('')}</div>`);
     return rows.join('');
+  }
+
+  private haulerHtml(b: Building): string {
+    const t = TRAINS[b.type];
+    if (!t) return '';
+    const why = trainProblem(this.world, b.owner, b);
+    const name = b.type === 'river_dock' ? 'Barge' : b.type === 'airport' ? 'Plane' : 'Train';
+    const more = b.city!.moreTrains;
+    return ` <button class="mini inline ${why ? 'disabled' : ''}" data-action="hauler" data-arg="${b.id}" title="${esc(why ?? `One more for ₡${t.price}, then ₡${t.upkeep} a year (up to ${t.most})`)}">+ ${name} ₡${t.price}</button>${more ? `<button class="mini inline" data-action="unhauler" data-arg="${b.id}" title="Let one go: saves ₡${t.upkeep} a year">−</button>` : ''}`;
+  }
+
+  /** How many of what goes with it. */
+  private pairHtml(type: string): string {
+    const list = pairings(this.world, this.game.humanPlayer, type);
+    return list.length ? `<div class="muted" title="At full staff; mines and farms as good as the ones you have">⚖ ${list.slice(0, 4).map(esc).join(' · ')} <button class="mini inline" data-action="panel" data-arg="ratios">All</button></div>` : '';
   }
 
   private buildingHtml(b: Building): string {
@@ -1783,6 +1912,8 @@ export class CityHud {
       if (mats.length) rows.push(`<div class="stock">${mats.map(([g, n]) => chip(g, `${Math.floor(get(c.delivered, g))}/${n}`)).join('')}</div>`);
     } else {
       if (e.jobs) rows.push(`<div>👷 ${c.workers}/${jobsOf(b)} ${TIERS[e.jobs.tier]!.name.toLowerCase()}${automated(b) ? ' · 🤖 automated' : ''}${e.recipe ? ` · ${Math.round(c.efficiency * 100)}% output` : ''}${e.extract ? ` · land ${Math.round(c.yield * 100)}%` : ''}</div>`);
+      const short = own && e.jobs && c.workers < jobsOf(b) ? shortOf(towns(this.world, b.owner), b) : null;
+      if (short) rows.push(`<div class="info-problem">${{ roads: 'Those who could work here live on other roads', skill: 'The people out of work here lack the skill', people: 'Nobody free to work here' }[short.cause]} <button class="mini inline" data-action="heat" data-arg="work">🗺 Jobs map</button><button class="mini inline" data-action="panel" data-arg="jobs">👷 Why</button></div>`);
       if (e.recipe) rows.push(`<div class="recipe">${recipeText(b.type)}</div>`);
       if ((e.power ?? 0) < 0) rows.push(`<div>⚡ ${Math.round(c.powerOut)} of ${-e.power!} MW</div>`);
       else if ((e.power ?? 0) > 0) rows.push(`<div>⚡ needs ${e.power} MW: ${c.powered ? 'powered' : '<span class="neg">no power</span>'}</div>`);
@@ -1796,10 +1927,10 @@ export class CityHud {
       if (e.trains) {
         const wanted = GOOD_IDS.filter((g) => get(c.wants ?? {}, g) >= 1).map((g) => GOODS[g].icon).join(' ');
         const van = b.type === 'river_dock' ? '⛴ barge' : b.type === 'airport' ? '✈ plane' : '🚆 train';
-        rows.push(`<div>${van} ${c.trainsOut ?? 0}/${e.trains} out${wanted ? ` · needed around here: ${wanted}` : ''}</div>`);
+        rows.push(`<div>${van} ${c.trainsOut ?? 0}/${trainsOf(b)} out${own ? this.haulerHtml(b) : ''}${wanted ? ` · needed around here: ${wanted}` : ''}</div>`);
       }
       if (e.crews) rows.push(`<div class="muted">👷 ${c.crewsOut}/${e.crews} crews out</div>`);
-      if (own) rows.push(this.movesHtml(b));
+      if (own) rows.push(this.movesHtml(b) + this.pairHtml(b.type));
       if (b.garrison.length) rows.push(`<div>🛡 ${b.garrison.length} garrisoned</div>`);
       if (c.capture > 0) rows.push(`<div class="info-problem">Being taken by ${esc(this.world.players[c.captureBy]?.name ?? 'the enemy')}: ${Math.round(c.capture * 100)}%</div>`);
       if (own && Object.keys(UNIT_ECON).some((u) => econTrainedAt(u as UnitTypeId) === b.type)) rows.push(this.recruitHtml(b));
@@ -1859,7 +1990,7 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
     if (r) {
       const offers = [r.fertile ? `🌾 ${r.fertile} fertile` : '', r.forest ? `🌲 ${r.forest} forest` : '', r.ore ? `⛏ ore` : '', r.stone ? `🪨 stone` : '', r.oil ? `🛢 oil` : '', r.rare ? `🧲 rare earths` : '', r.uranium ? `☢ uranium` : '', r.coast ? '🌊 coast' : '', r.river ? '〰 river' : ''].filter(Boolean);
       lines.push(`<div class="muted">${offers.join(' · ')}</div>`);
-      if (owner === -1) lines.push(`<div class="muted">Build a Regional Office here to claim it. Link it by road, by track from a Rail Station of yours, or by water from a River Dock of yours.</div>`);
+      if (owner === -1) lines.push(`<div class="muted">Build a Regional Office here to claim it. Link it by road, by track from a Rail Station of yours, or by water from a River Dock of yours. <button class="mini inline" data-action="panel" data-arg="expand">🔭 Compare regions</button></div>`);
       else if (owner !== this.game.humanPlayer) lines.push(mayMine(this.world, this.game.humanPlayer, owner)
         ? `<div class="pos">⛏ You have mining rights here: mines, wells and quarries, with roads, track and stops to them.</div>`
         : `<div class="find-row"><span class="muted">To dig here, no war needed:</span>${this.treatyButton(owner, 'mining', '⛏ Ask for mining rights')}<button class="mini" data-action="panel" data-arg="diplomacy">🤝 Diplomacy</button></div>`);
@@ -1984,9 +2115,21 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
         <div class="state-row">Opinion ${bar(op, -100, 100, op >= 40 ? 'good' : op < 0 ? 'bad' : '')} ${op} · Dependence ${bar(dep, 0, 1, dep >= DIPLO.unionDependence ? 'good' : '')} ${Math.round(dep * 100)}%</div>
         <div class="state-row ${connected ? 'pos' : 'neg'}">${connected ? 'Connected by road' : 'Not connected: build a road to their town hall to trade'}${offer ? ' · <b>They ask to join you!</b>' : ''}</div>
         ${honours >= 0 ? `<div class="state-row neg">⛔ They honour ${esc(w.players[honours]!.name)}'s embargo on you: no trade until they like you more</div>` : ''}
-        ${this.signedHtml(p.id)}${atWar(w, me, p.id) ? '' : this.offersHtml(p.id, WITH_STATES)}
+        ${atWar(w, me, p.id) ? '' : this.raiseHtml(p.id, op, connected)}${this.signedHtml(p.id)}${atWar(w, me, p.id) ? '' : this.offersHtml(p.id, WITH_STATES)}
         <div class="state-actions">${actions}</div>${deals}</div>`;
     }).join('') + this.nationsHtml() + `<p class="muted">Trade raises their opinion of you. When a city-state likes you (${DIPLO.unionOpinion}+) and most of its economy is trade with you (${Math.round(DIPLO.unionDependence * 100)}%+), it asks to join your nation. Friends (${DIPLO.buyOpinion}+) can also be bought.</p>`;
+  }
+
+  /** What it takes to be liked better here. */
+  private raiseHtml(state: number, op: number, connected: boolean): string {
+    const goals = [[TREATIES.mining.opinion, 'mining rights'], [DIPLO.buyOpinion, 'to be bought'], [DIPLO.unionOpinion, 'to want to join you']] as const;
+    const next = goals.find(([n]) => op < n);
+    if (!next) return '';
+    const pc = this.world.city!.players[this.game.humanPlayer]!;
+    const wants = GOOD_IDS.map((g) => ({ g, n: Math.floor(stateWants(this.world, state, g)), pay: theyPay(this.world, state, g) }))
+      .filter((w) => w.n >= 5).sort((p, q) => Number(get(pc.stockpile, q.g) >= 20) - Number(get(pc.stockpile, p.g) >= 20) || q.n * q.pay - p.n * p.pay).slice(0, 4);
+    const sells = wants.map((w) => `${GOODS[w.g].icon} ${w.n} (₡${Math.round(w.n * w.pay)})`).join(' ');
+    return `<div class="muted">❤ Trade wins them over: every ₡${Math.round(1 / DIPLO.opinionPerCredit)} bought or sold is +1. About ₡${fmt((next[0] - op) / DIPLO.opinionPerCredit)} more for ${next[1]} (${next[0]}). ${connected ? (sells ? `They would buy ${sells}: set an export under Deals.` : 'They need nothing just now: buy from them under Deals.') : 'First link your roads to their town hall.'}</div>`;
   }
 
   private warButton(target: number, title: string): string {
@@ -2090,6 +2233,10 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
         return close + this.transportHtml();
       case 'chain':
         return close + this.chainHtml();
+      case 'expand':
+        return close + this.expandHtml();
+      case 'ratios':
+        return close + this.ratiosHtml();
       case 'good':
         return close + this.goodHtml();
       case 'people':
@@ -2143,7 +2290,7 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
           <p class="muted">Import tops your stock up to the amount; export ships out everything above it. Ships carry ${OVERSEAS.capacity} each way. World prices drift over time. This year: exports ₡${fmt(pc.year.trade)}, imports ₡${fmt(pc.year.imports)}.</p>`;
       }
       case 'diplomacy':
-        return `${close}<h3>🤝 Diplomacy</h3><p class="muted">Agreements with other countries, no war needed. <b>Mining rights</b>: your mines on their land, for ${ROYALTY * 100}% of the value. <b>Alliance</b> (nations): whoever attacks one fights both. They sign once they like you enough; trading with them is the surest way.</p><h3>City-states</h3>${this.diplomacyHtml()}<p class="muted">War: troops that hold an enemy town hall or regional office for ${CAPTURE.seconds} seconds, with no defenders near, take its region. Garrisoned infantry defend a seat.</p>`;
+        return `${close}<h3>🤝 Diplomacy</h3><p class="muted">Agreements with other countries, no war needed. <b>Mining rights</b>: your mines on their land, for ${ROYALTY * 100}% of the value. <b>Alliance</b> (nations): whoever attacks one fights both. They sign once they like you enough.</p><p class="muted"><b>To be liked</b>: trade. Every ₡${Math.round(1 / DIPLO.opinionPerCredit)} you buy or sell is +1, every treaty signed +10, a mine on their land pays them too. It fades by ${DIPLO.decay * 12} a year back to ${DIPLO.baseline}, so keep deals running. Wars, broken pacts, embargoes and agents caught cost a lot, with everyone.</p><h3>City-states</h3>${this.diplomacyHtml()}<p class="muted">War: troops that hold an enemy town hall or regional office for ${CAPTURE.seconds} seconds, with no defenders near, take its region. Garrisoned infantry defend a seat.</p>`;
       case 'ages':
         return close + this.agesHtml();
       case 'intel':
@@ -2169,6 +2316,7 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
       case 'menu':
         return `${close}<h3>Game</h3><div class="menu-col">
           <button class="btn" data-action="save">💾 Save</button>
+          <button class="btn" data-action="save-file" title="To keep, or to open on another device">📄 Save to a file</button>
           <button class="btn ${this.hasSave() ? '' : 'disabled'}" data-action="load">📂 Load last save</button>
           <button class="btn" data-action="new">✨ New game…</button>
           ${this.canReplay() ? '<button class="btn" data-action="replay" title="Watch this game again from the first day, at any speed">🎬 Watch the replay</button>' : ''}</div>
@@ -2179,7 +2327,7 @@ ${esc(why)}` : ''}"><span class="cmd-name">${esc(UNITS[u].name)}</span><span cla
           <h3>Graphics</h3><div class="menu-col"><button class="btn ${this.advisorOn ? 'active' : ''}" data-action="advisor" title="Shows your top priorities and what to build next">🧭 Advisor: ${this.advisorOn ? 'on' : 'off'}</button>
           <button class="btn ${this.dayNight ? 'active' : ''}" data-action="daynight">🌗 Day and night: ${this.dayNight ? 'on' : 'off'}</button>
           <button class="btn ${this.quality === 'high' ? 'active' : ''}" data-action="quality" title="Low: no textures or shadows, for slower devices">🎨 Quality: ${this.quality === 'high' ? 'high (textures, shadows)' : 'low (faster)'}</button></div>
-          <p class="muted">The game also saves itself every game year. Saves stay in this browser.</p>`;
+          <p class="muted">The game also saves itself every game year. ${shareAddress() ? `Each save also goes to ${esc(shareAddress())}, for your other devices.` : 'Saves stay in this browser. To carry on with them on another device, see 💻 on the start page (✨ New game…).'}</p>`;
       case 'welcome':
         return `${close}${WELCOME}<button class="btn primary" data-action="close">Start</button>`;
       case 'help':

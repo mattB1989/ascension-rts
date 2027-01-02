@@ -132,11 +132,18 @@ goods still go by train, and materials for a site without a road by paid freight
 
 **Water as a full link, capacity and flow.** Docks join networks as stations do, per body of water (`water.ts`; before,
 all docks counted as one network and collected goods they could never ship). `traffic.ts` counts vehicles a minute on
-each tile (`CAPACITY`: road 90, rail and water 30; over it speed falls, never under 50%) and logs who sent what to whom
+each tile (`CAPACITY`: road 90, rail and water 60, i.e. 900, 3600 and 2400 goods; over it speed falls, never under 50%) and logs who sent what to whom
 for the player only. The limits sit just under the busiest tiles of AI games (peaks 80–107), so they shape the late game
 more than the early one. Four games x 18 years, before and after: the same numbers, but for one city-state's GDP (-0.6%).
 No 48-game tournament was run on it, and the late ages are untested. Roads were not what held towns back in those games:
-65–85% of trucks were busy and 7–17% of makers full, hence extra trucks (`TRUCKS`; rivals don't buy any yet).
+65–85% of trucks were busy and 7–17% of makers full, hence extra trucks (`TRUCKS`; rivals don't buy any yet),
+and extra trains, barges and planes (`TRAINS`): one vehicle a station, not the track, is what limits a line.
+
+**Saves on other devices.** `src/sim/pack.ts` packs a game with its arrays as they are (a 512 map: 25 MB and 1.4 s as text
+with `codec.ts`, which stays for tools). `tools/saves.ts` keeps them on a computer, bound to localhost; `tailscale serve`
+gives it https, which the public page needs. It answers only to its own names and to this project's Pages site.
+
+**Surveys** (`survey.ts`): ₡300 uncovers a region next to your land or to one you know. Rivals don't use them.
 
 **Agreements** (`rights.ts`, `treaties.ts`). Mining rights (opinion 15, 20 years, 20% royalty, city-states too) and
 alliances (opinion 40, 10 years). Only the player proposes them. War seizes what stands abroad; when rights end, the

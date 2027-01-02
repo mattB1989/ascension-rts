@@ -46,13 +46,13 @@ export const CITY_BUILDINGS = {
     ...common, id: 'rail_station', name: 'Rail Station', category: 'logistics', requires: [], buildTime: 35, hp: 1500, size: [4, 2],
     placement: 'land', vision: 6,
     econ: { credits: 2000, materials: { lumber: 20, concrete: 20, steel: 20 }, upkeep: 160, jobs: { tier: 0, count: 6 }, storage: 300, trucks: 3, trains: 1 },
-    description: 'A warehouse on the railway: its train carries 60 units at a time, fast, to other stations on the same line whose surroundings need them. Trucks bring it what the other stations want. Stations also join the towns they stand in: workers, power and water are shared along the track as if by road. Must touch a railway; without a road it still counts as connected, but serves nobody.',
+    description: 'A warehouse on the railway: its train carries 60 units at a time, fast (more trains can be bought on its card), to other stations on the same line whose surroundings need them. Trucks bring it what the other stations want. Stations also join the towns they stand in: workers, power and water are shared along the track as if by road. Must touch a railway; without a road it still counts as connected, but serves nobody.',
   },
   river_dock: {
     ...common, id: 'river_dock', name: 'River Dock', category: 'logistics', requires: [], buildTime: 30, hp: 1200, size: [3, 3],
     placement: 'coast', vision: 6,
     econ: { credits: 1800, materials: { lumber: 30, concrete: 10 }, upkeep: 120, jobs: { tier: 0, count: 6 }, storage: 250, trucks: 2, trains: 1 },
-    description: 'A warehouse on a river or lake: its barge carries 40 units to your other docks on the same water, wherever the surroundings need them. Docks also join the towns they stand in, as stations do: workers, power and water are shared as if by road.',
+    description: 'A warehouse on a river or lake: its barge carries 40 units (more barges can be bought on its card) to your other docks on the same water, wherever the surroundings need them. Docks also join the towns they stand in, as stations do: workers, power and water are shared as if by road.',
   },
   airport: {
     ...digital, id: 'airport', name: 'Cargo Airport', category: 'logistics', requires: [], buildTime: 60, hp: 2500, size: [6, 4],

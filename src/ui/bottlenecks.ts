@@ -73,7 +73,7 @@ function blockage(world: World, b: Building): Found | null {
     if (s.startsWith('Waiting for')) return { icon: '🚧', stopped: false, over: OVER.site, text: `${name} site: ${s.charAt(0).toLowerCase()}${s.slice(1)}`, fix: 'If you have the goods, your trucks are busy: a Warehouse nearby adds more. If not, make or import them.' };
     return null;
   }
-  if (s.startsWith('No workers') || s.startsWith('No staff')) return { icon: '👷', stopped: true, over: OVER.stopped, text: `${name}: no workers`, fix: 'Everyone who could work here has a job already, or lives on other roads: it needs more people of the right kind on these roads.' };
+  if (s.startsWith('No workers') || s.startsWith('No staff')) return { icon: '👷', stopped: true, over: OVER.stopped, text: `${name}: no workers`, fix: 'Everyone who could work here has a job already, or lives on other roads: it needs more people of the right kind on these roads. 👷 at the top says which.' };
   if (s.startsWith('No power')) return { icon: '⚡', stopped: true, over: OVER.stopped, text: `${name}: no power`, fix: 'Build a power station on the same roads, or add to the ones you have.' };
   if (s.startsWith('Empty: waiting for food')) return { icon: '🍞', stopped: true, over: OVER.input, text: `${name}: no food to sell`, fix: 'Food comes from a Food Plant (fed by farms) or a Fishing Harbour on the same roads.' };
   if (s.startsWith('Not enough water')) {

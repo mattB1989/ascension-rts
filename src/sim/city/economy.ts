@@ -14,7 +14,7 @@ import { accessIndex, demandFor, dispatch, freight, materialsIn, moveTrucks, OUT
 import { RAIL, railsByOwner, updateRail } from './rail.ts';
 import { PIPE, pipesByOwner, updatePipes } from './pipes.ts';
 import { cutOff, joinNetworks } from './links.ts';
-import { TRUCKS, updateTraffic } from './traffic.ts';
+import { fleetUpkeep, updateTraffic } from './traffic.ts';
 import { roadsByOwner, updateRoadCare } from './roadCare.ts';
 import { findAccess, searchRoads, updateComponents } from './roads.ts';
 import { add, automated, emptyBudget, get, jobsOf, type PlayerCity, type Stock } from './state.ts';
@@ -746,7 +746,7 @@ function budget(world: World): void {
       // Idle buildings cost less to keep: 40% when unstaffed, full price when fully staffed.
       const jobs = b.def.econ?.jobs;
       const staffed = jobs ? Math.min(1, c.workers / jobsOf(b)) : 1;
-      const up = ((b.def.econ?.upkeep ?? 0) * (0.4 + 0.6 * staffed) * upkeepFactor(world, b) + (c.moreTrucks ?? 0) * TRUCKS.upkeep) / YEAR_SECONDS;
+      const up = ((b.def.econ?.upkeep ?? 0) * (0.4 + 0.6 * staffed) * upkeepFactor(world, b) + fleetUpkeep(b)) / YEAR_SECONDS;
       pc.credits -= up;
       pc.year.upkeep += up;
     }

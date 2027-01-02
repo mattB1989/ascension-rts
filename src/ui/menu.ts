@@ -4,6 +4,7 @@
 
 import { BIOMES, type GenBiome } from '../sim/mapgen.ts';
 import { saveInfo } from './saves.ts';
+import { fetchSave, openFile, remoteSaves, setShareAddress, shareAddress } from './share.ts';
 import { SCENARIOS } from '../sim/city/scenarios.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: string): HTMLElementTagNameMap[K] {
@@ -17,6 +18,71 @@ function go(params: Record<string, string | number>): void {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) q.set(k, String(v));
   location.search = q.toString();
+}
+
+/** Games from a file, or from the computer that keeps saves for your devices. */
+function otherDevices(): HTMLElement {
+  const box = el('details', 'menu-share');
+  box.appendChild(el('summary', '', '💻 Games from another device'));
+  const note = el('p', 'muted');
+  const say = (text: string) => (note.textContent = text);
+  const list = el('div', 'menu-row');
+  const open = async (get: () => Promise<void>) => {
+    say('Fetching…');
+    try {
+      await get();
+      go({ load: 'shared' });
+    } catch (e) {
+      say(`That did not work: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const row = el('div', 'menu-row');
+  const address = el('input', 'seed share-address') as HTMLInputElement;
+  address.placeholder = 'https://computer.tailnet.ts.net:8443';
+  address.value = shareAddress();
+  address.setAttribute('aria-label', 'Address of the computer that keeps your saves');
+  const connect = el('button', 'btn', 'Connect');
+  let asked = 0;
+  const refresh = async () => {
+    const mine = ++asked;
+    list.replaceChildren();
+    if (!shareAddress()) return say('On your computer run “npm run saves”, and “tailscale serve” as it says. Enter that address here, on each device: saves and autosaves then go there too, and every device can carry on with them.');
+    say('Looking…');
+    try {
+      const saves = await remoteSaves();
+      if (mine !== asked) return;
+      for (const s of saves) {
+        const b = el('button', 'btn menu-btn');
+        const small = el('small');
+        small.textContent = `${s.device} · ${s.slot === 'auto' ? 'autosave' : 'save'} · ${s.name} · ${new Date(s.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}`;
+        b.append('▶ Continue ', small);
+        b.addEventListener('click', () => void open(() => fetchSave(s.id)));
+        list.appendChild(b);
+      }
+      say(saves.length ? 'Your games are sent here too, at every save and autosave.' : 'Connected. Nothing there yet: games you save from now on will be.');
+    } catch {
+      if (mine === asked) say(`No answer from ${shareAddress()}. Is “npm run saves” running there, and is this device on your tailnet? The browser may also ask leave to reach your local network.`);
+    }
+  };
+  connect.addEventListener('click', () => {
+    const wrong = setShareAddress(address.value);
+    if (wrong) say(wrong);
+    else void refresh();
+  });
+  row.append(address, connect);
+
+  const file = el('input') as HTMLInputElement;
+  file.type = 'file';
+  file.hidden = true;
+  file.addEventListener('change', () => file.files?.[0] && void open(() => openFile(file.files![0]!)));
+  const pick = el('button', 'btn', '📂 Open a saved file…');
+  pick.addEventListener('click', () => file.click());
+  row.append(pick, file);
+  box.append(row, note, list);
+  box.addEventListener('toggle', () => box.open && void refresh());
+  box.open = !!shareAddress();
+  return box;
 }
 
 export function showMenu(root: HTMLElement): void {
@@ -43,6 +109,8 @@ export function showMenu(root: HTMLElement): void {
     b.addEventListener('click', () => go({ replay: 'replay' }));
     card.appendChild(b);
   }
+
+  card.appendChild(otherDevices());
 
   card.appendChild(el('h2', '', 'New nation'));
   let size = 512;

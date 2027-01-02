@@ -22,6 +22,7 @@ import { InputController } from './ui/input.ts';
 import { showMenu } from './ui/menu.ts';
 import { Minimap } from './ui/minimap.ts';
 import { loadFromBrowser, saveInfo, saveToBrowser } from './ui/saves.ts';
+import { saveAsFile, sendSave, shareAddress } from './ui/share.ts';
 import { Selection } from './ui/selection.ts';
 
 const BIOME_IDS: GenBiome[] = ['temperate', 'arid', 'alpine', 'archipelago', 'lakeland'];
@@ -137,10 +138,29 @@ function start(world: World, uiRoot: HTMLElement, params: URLSearchParams, recor
 
   if (world.city) {
     const hud = new CityHud(uiRoot, game, selection, input, minimap);
+    const saveName = () => `${world.map.name.split(' ')[0]}, ${gameYear(world)}`;
+    // And to your own computer, if it keeps saves for you. Said once when that stops working, not every year.
+    let sending = false;
+    let told = false;
+    const send = async (slot: string) => {
+      if (sending || !shareAddress()) return;
+      sending = true;
+      try {
+        await sendSave(world, slot, saveName());
+        if (slot === 'manual') hud.toast('Sent to your computer: open it there from the start page');
+        told = false;
+      } catch (e) {
+        if (slot === 'manual' || !told) hud.toast(`Saved here, but could not send it to ${shareAddress()}: ${e instanceof Error ? e.message : String(e)}`);
+        told = true;
+      }
+      sending = false;
+    };
+    hud.onSaveFile = () => void saveAsFile(world, saveName()).catch((e) => hud.toast(`Could not save: ${String(e)}`));
     const save = (slot: string) =>
-      saveToBrowser(world, slot, `${world.map.name.split(' ')[0]}, ${gameYear(world)}`)
+      saveToBrowser(world, slot, saveName())
         .then(() => {
           if (slot === 'manual') hud.toast('Game saved');
+          if (slot !== 'replay') void send(slot);
           return true;
         })
         .catch((e) => {

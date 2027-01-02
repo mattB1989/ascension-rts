@@ -12,7 +12,7 @@ import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
 import { pathTo, roadAllowed, searchRoads } from './roads.ts';
 import { add, get, type Stock } from './state.ts';
-import { crowding, noteHaul, pass } from './traffic.ts';
+import { crowding, noteHaul, pass, trainsOf } from './traffic.ts';
 import { waterBody } from './water.ts';
 
 export const RAIL = {
@@ -269,7 +269,7 @@ function dispatchTrain(world: World, s: Building): void {
   const air = s.type === 'airport';
   const boat = s.type === 'river_dock';
   const net = network(world, s);
-  if ((e.trains ?? 0) <= (c.trainsOut ?? 0) || !net || c.workers <= 0) return;
+  if (trainsOf(s) <= (c.trainsOut ?? 0) || !net || c.workers <= 0) return;
   if ((e.power ?? 0) > 0 && !c.powered) return;
   const load = air ? AIR.load : boat ? BARGE.load : RAIL.load;
   let best: { d: Building; g: GoodId; n: number } | null = null;

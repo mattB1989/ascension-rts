@@ -43,9 +43,9 @@ original **Twin Shores** skirmish.
   track needs a Rail Station where it meets your streets, water a River Dock. Put the office on a road, beside the
   track or on the shore (by water, any free shore your boats reach): builders come that way, and the card says what is
   missing. A second station or dock there joins its streets to home: workers, power and water are shared.
-- **Flow and capacity**: each tile of road carries 90 vehicles a minute, track and water 30; beyond that everything on
+- **Flow and capacity**: in goods, track carries four times what a road does and water nearly three (3600, 2400 and 900 a minute a tile); beyond that everything on
   it slows, down to half speed. 🚚 opens the transport page: trucks in use, where goods wait and why, and whether each
-  station, dock and airport does its job. A building's card buys it more trucks (₡400, then ₡30 a year; up to 4).
+  station, dock and airport does its job. A building's card buys it more trucks (₡400, then ₡30 a year; up to 4), a station's or dock's more trains or barges (up to 3).
 - **Overseas trade (E4)**: a Trade Port on a coast that reaches the open sea; per good, import up
   to an amount and export everything above another; cargo ships sail in from the map edge; world
   prices drift. Ports only go where ships can reach. Without a port, the same rules trade
@@ -190,6 +190,18 @@ original **Twin Shores** skirmish.
   out, aircraft land to refuel, and both set out again until you give another order.
 - **🚚 Flows on the map**: arrows for goods on the move, a small chart of the stock at each building (red frame: full),
   and roads, track and water coloured by traffic. Follow one good, or select a building to see only its own.
+- **👷 Jobs, town by town**: people work anywhere on roads that join up, however far, and nowhere else. The page and its
+  map say why jobs stay open next to jobless people: other roads (and where the gap is), too little skill, or too few people.
+- **⚖ How many of what**: farms for a food plant, wells for a refinery, all that stands behind one of each, and whether
+  yours add up. Also on each building's card.
+- **🔭 Explore and expand**: regions ranked by the minerals you lack, with a button to claim them, to ask for mining rights,
+  or to have them surveyed (₡300, next to land you know). Units can explore for free.
+- **Dimmed buildings** in the build bar can be built but would be no use yet: no steel to build them, no plastics to run on,
+  no technicians, no power. Their card says what would change that.
+- **Your other devices**: 📄 saves to a file any device can open. Or run `npm run saves` on a computer, share it on your
+  tailnet with the `tailscale serve` command it prints, and give that address on the start page (💻) of each device: saves
+  and autosaves then go there too, and every device can carry on with any of them. Only your own pages may use it; no login
+  beyond the tailnet's.
 - **🔗 Whole chain**: from a building or a bottleneck, everything behind it on the map and as a list, with the link
   where the trouble starts and a button to fix it.
 - **Where it is heading**: a second arrow (▼⇢▲) on goods and in the economy chart, and a dashed end on the curves, count

@@ -15,17 +15,19 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveToBrowser(world: World, slot: string, name: string): Promise<void> {
+export const saveToBrowser = (world: World, slot: string, name: string): Promise<void> => putSave(snapshot(world, name), slot);
+
+export async function putSave(file: SaveFile, slot: string): Promise<void> {
   const db = await open();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(snapshot(world, name), slot);
+    tx.objectStore(STORE).put(file, slot);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
   db.close();
   try {
-    localStorage.setItem(`ascension.save.${slot}`, JSON.stringify({ savedAt: Date.now(), name }));
+    localStorage.setItem(`ascension.save.${slot}`, JSON.stringify({ savedAt: file.savedAt, name: file.name }));
   } catch {
     // Index of saves is a convenience only.
   }

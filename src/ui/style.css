@@ -1623,3 +1623,13 @@ button.eco-card:hover { background: #243140; }
 .treaty-row { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }
 .treaty-row > div { flex: 1; }
 .chain-row .mini, .treaty-row .mini { flex: none; width: auto; white-space: nowrap; padding: 2px 8px; }
+
+/* Can be built, but something it needs is missing. */
+.pal-item.lacking:not(.locked) { opacity: 0.55; }
+.pal-item.lacking:hover, .pal-item.lacking.on { opacity: 1; }
+.pal-lack { display: block; font-size: 11px; color: #ffc46b; }
+.pal-lack:empty { display: none; }
+.mini.inline { display: inline-block; width: auto; white-space: nowrap; padding: 1px 7px; }
+.menu-share { margin: 10px 0; }
+.menu-share summary { cursor: pointer; }
+input.seed.share-address { flex: 1 1 260px; width: auto; }

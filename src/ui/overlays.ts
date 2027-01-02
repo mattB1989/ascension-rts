@@ -6,8 +6,9 @@ import { POLLUTION_RADIUS } from '../data/city.ts';
 import type { BuildingDef, ServiceKind } from '../data/types.ts';
 import { cityPlacementProblem, landYield } from '../sim/city/place.ts';
 import { buildsAbroad, mayMine } from '../sim/city/rights.ts';
+import { houseTier } from '../sim/city/economy.ts';
+import { shortOf, towns, type Cause } from './towns.ts';
 import { searchRoads } from '../sim/city/roads.ts';
-import { jobsOf } from '../sim/city/state.ts';
 import type { GoodId } from '../data/goods.ts';
 import { Deposit, Terrain } from '../sim/map.ts';
 import type { World } from '../sim/world.ts';
@@ -29,7 +30,7 @@ export const OVERLAYS: Array<{ id: OverlayKind; icon: string; name: string; lege
   { id: 'data', icon: '📡', name: 'Data', legend: 'Cyan: on the data network (Digital age: data exchanges). Towers need it.' },
   { id: 'happiness', icon: '😊', name: 'Happiness', legend: 'Houses from red (unhappy) to green (happy).' },
   { id: 'pollution', icon: '🏭', name: 'Pollution', legend: 'Red haze around heavy industry: houses nearby are less happy.' },
-  { id: 'work', icon: '👷', name: 'Jobs', legend: 'Workplaces from red (nobody works there) to green (fully staffed). Grey: houses.' },
+  { id: 'work', icon: '👷', name: 'Jobs', legend: 'Workplaces: green has its staff; red is short while people who could work there live on other roads; purple asks for more skill than the jobless have; amber: too few people. Blue houses: people out of work. Roads of one colour are one town: distance does not matter, but nobody crosses to another colour.' },
   { id: 'goods', icon: '📦', name: 'Goods', legend: 'Orange: makes it. Purple: uses or sells it. Red: one of these at a standstill. White: stores.' },
 ];
 
@@ -169,6 +170,10 @@ export interface OverlayResult {
 const hex = (r: number, g: number, b: number) => (r << 16) | (g << 8) | b;
 
 /** `good`: the one the goods overlay follows. */
+const JOB_COLORS: Record<'none' | Cause, readonly [number, number, number]> = { none: [60, 200, 90], roads: [235, 50, 40], skill: [180, 80, 230], people: [250, 180, 40] };
+/** Last: when there is only one. */
+const TOWN_COLORS: ReadonlyArray<readonly [number, number, number]> = [[90, 220, 230], [250, 220, 90], [245, 130, 200], [150, 240, 120], [250, 160, 90], [225, 230, 235]];
+
 export function computeOverlay(world: World, kind: OverlayKind, viewer: number, good: GoodId = 'food'): OverlayResult {
   const map = world.map;
   const n = map.width * map.height;
@@ -242,10 +247,24 @@ export function computeOverlay(world: World, kind: OverlayKind, viewer: number, 
   }
 
   if (kind === 'work') {
+    const list = towns(world, viewer);
+    // Each town's roads in a colour of their own: whoever lives on one can work anywhere on it.
+    const city = world.city!;
+    const nets = new Map<number, number>();
+    for (const b of mine) if (b.city!.access >= 0 && b.city!.comp) nets.set(city.comp[b.city!.access]!, b.city!.comp);
+    const real = list.filter((t) => t.comp);
+    for (let i = 0; i < n; i++) {
+      const at = city.road[i] ? real.findIndex((t) => t.comp === nets.get(city.comp[i]!)) : -1;
+      if (at >= 0) put(i, ...TOWN_COLORS[real.length > 1 ? at % TOWN_COLORS.length : TOWN_COLORS.length - 1]!, 225);
+    }
     for (const b of mine) {
       if (!b.complete) continue;
-      if (b.type === 'house') paintBuilding(b.tx, b.ty, b.w, b.h, 150, 160, 170, 120);
-      else if (b.def.econ?.jobs) paintBuilding(b.tx, b.ty, b.w, b.h, ...conditionColor(Math.min(1, b.city!.workers / Math.max(1, jobsOf(b)))));
+      const town = list.find((t) => t.comp === b.city!.comp);
+      if (b.type === 'house') {
+        // Blue: people there are out of work.
+        if (town?.idle.some((k) => k > 0) && (!town.comp || town.idle[houseTier(b)]! > 0)) paintBuilding(b.tx, b.ty, b.w, b.h, 60, 130, 255);
+        else paintBuilding(b.tx, b.ty, b.w, b.h, 150, 160, 170, 120);
+      } else if (b.def.econ?.jobs) paintBuilding(b.tx, b.ty, b.w, b.h, ...JOB_COLORS[shortOf(list, b)?.cause ?? 'none']);
     }
     return { tiles: out, marks };
   }

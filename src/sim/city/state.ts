@@ -86,6 +86,8 @@ export interface CityBuildingState {
   water?: number;
   /** Trucks bought on top of those it came with (traffic.ts). */
   moreTrucks?: number;
+  /** Trains, barges or planes bought on top of the one it came with. */
+  moreTrains?: number;
   /** Game time it was finished: what it makes takes a minute to show in the averages. */
   doneAt?: number;
   /** Pipeline network it touches (0: none). */

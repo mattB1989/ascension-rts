@@ -3,7 +3,7 @@
 // Reads the world only.
 
 import { AGES } from '../data/ages.ts';
-import { GOOD_IDS, GOODS, sumTiers, TIERS, TRUCK_LOAD, YEAR_SECONDS, type GoodId } from '../data/goods.ts';
+import { GOOD_IDS, GOODS, sumTiers, TRUCK_LOAD, YEAR_SECONDS, type GoodId } from '../data/goods.ts';
 import { SETTLERS_IDLE } from '../sim/city/economy.ts';
 import { smogIndex } from '../sim/city/energy.ts';
 import { stockTotal, storageSpace } from '../sim/city/logistics.ts';
@@ -15,6 +15,7 @@ import type { AdviceAction } from './advisor.ts';
 import { defs, moreText, recipeMakes, supplyOf, turnsInto } from './bottlenecks.ts';
 import { buildName, powerChoice } from './buildGuide.ts';
 import { flow, flows, imported, yearsText, type Flow } from './flows.ts';
+import { towns } from './towns.ts';
 import { capacity, settlers } from './population.ts';
 
 export interface Hint {
@@ -275,8 +276,10 @@ export function jobsAnswer(world: World, me: number): Answer {
   const soon = cap.jobsSoon ? ` ${plural(cap.jobsSoon, 'job')} more once your building sites are done.` : '';
   if (!force && !open) return { tone: 'idle', title: 'Nobody works yet', text: 'About half of your people work. They need houses and workplaces on the same roads.', hints: [] };
   if (idle > Math.max(2, force * 0.05) && open > Math.max(2, force * 0.05)) {
-    const kinds = TIERS.filter((t) => pc.jobs[t.id] > pc.employed[t.id]).map((t) => `${pc.jobs[t.id] - pc.employed[t.id]} for ${t.name.toLowerCase()}`).join(', ');
-    return { tone: 'down', title: `${idle} people without work, though ${plural(open, 'job')} ${open === 1 ? 'is' : 'are'} open`, text: `Open: ${kinds}. Either they live on other roads, or the job asks for more skill than they have: houses grow into skilled homes with water, power and services.`, hints: [{ text: 'The map shows which workplaces lack people.', act: { kind: 'heat', overlay: 'work' }, label: '🗺 Map' }] };
+    const list = towns(world, me);
+    // What could be filled today first: people and jobs that only lack a link.
+    const worst = list.find((t) => t.cause.includes('roads')) ?? list.find((t) => t.cause.includes('skill')) ?? list.find((t) => t.text);
+    return { tone: 'down', title: `${idle} people without work, though ${plural(open, 'job')} ${open === 1 ? 'is' : 'are'} open`, text: `${worst?.text ? `${worst.name}: ${worst.text}.` : ''} How far people live does not matter, only whether the roads join up.`, hints: [...(worst?.join ? [{ text: 'The two towns come closest here.', act: { kind: 'goto', ...worst.join } as AdviceAction, label: 'Show' }] : worst?.cause.includes('skill') ? [{ text: 'What houses need to raise more skilled people.', act: { kind: 'panel', panel: 'people' } as AdviceAction, label: '👥 People' }] : []), { text: 'The map shows each town and what its workplaces lack.', act: { kind: 'heat', overlay: 'work' }, label: '🗺 Map' }] };
   }
   if (idle > Math.max(2, force * SETTLERS_IDLE)) {
     const w = workplace(world, me);

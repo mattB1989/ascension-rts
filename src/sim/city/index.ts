@@ -15,7 +15,8 @@ import { annex, DIPLO, isCityState, newRelations, purchasePrice, relationsOf } f
 import { atWar, recruit, reparations, setWar } from './military.ts';
 import { advanceAge } from './ages.ts';
 import { placeRails, removeRails } from './rail.ts';
-import { buyTruck, sellTruck } from './traffic.ts';
+import { buyTrain, sellTrain, buyTruck, sellTruck } from './traffic.ts';
+import { survey } from './survey.ts';
 import { placePipes, removePipes } from './pipes.ts';
 import { callAllies, canTrade, cancelTreaty, changeOpinion, hasEmbargo, hasTreaty, offerPeace, proposeTreaty, setEmbargo, sworn, type TreatyKind } from './treaties.ts';
 import type { UnitTypeId } from '../../data/units.ts';
@@ -42,6 +43,10 @@ export type CityCommand =
   | { kind: 'demolish'; player: number; building: number }
   /** Buy a truck for a building, or let an extra one go. */
   | { kind: 'truck'; player: number; building: number; more: boolean }
+  /** The same for the train, barge or plane of a station, dock or airport. */
+  | { kind: 'hauler'; player: number; building: number; more: boolean }
+  /** Send surveyors: uncovers a region near yours. */
+  | { kind: 'survey'; player: number; region: number }
   /** Take back your latest building or bulldozer order (undo.ts). */
   | { kind: 'undo'; player: number }
   | { kind: 'taxRate'; player: number; rate: number }
@@ -135,6 +140,15 @@ function applyOrder(world: World, c: CityCommand): void {
       else if (b) sellTruck(c.player, b);
       break;
     }
+    case 'hauler': {
+      const b = world.getBuilding(c.building);
+      if (b && c.more) say(buyTrain(world, c.player, b));
+      else if (b) sellTrain(c.player, b);
+      break;
+    }
+    case 'survey':
+      say(survey(world, c.player, c.region));
+      break;
     case 'undo':
       say(undoLast(world, c.player));
       break;

@@ -7,8 +7,11 @@ import type { Building } from '../types.ts';
 import type { World } from '../world.ts';
 import { add, get, type CityState } from './state.ts';
 
-/** Vehicles a minute a tile carries at full speed, and the speed left (as a share) however crowded it gets. */
-export const CAPACITY = { road: 90, rail: 30, water: 30, slowest: 0.5 } as const;
+/**
+ * Vehicles a minute a tile carries at full speed, and the speed left (as a share) however crowded it gets.
+ * A truck carries 10, a train 60, a barge 40: in goods, track carries four times what a road does, water nearly three.
+ */
+export const CAPACITY = { road: 90, rail: 60, water: 60, slowest: 0.5 } as const;
 export type LinkKind = 'road' | 'rail' | 'water';
 
 /** Averages run over about this many game seconds; brought up to date every few seconds. */
@@ -95,6 +98,44 @@ export function buyTruck(world: World, player: number, b: Building): string | nu
 export function sellTruck(player: number, b: Building): void {
   if (b.owner === player && b.city?.moreTrucks) b.city.moreTrucks--;
 }
+
+// --- The same for the trains, barges and planes of stations, docks and airports.
+
+export const TRAINS: Partial<Record<string, { price: number; upkeep: number; most: number }>> = {
+  rail_station: { price: 1200, upkeep: 90, most: 3 },
+  river_dock: { price: 800, upkeep: 60, most: 3 },
+  airport: { price: 4000, upkeep: 300, most: 3 },
+};
+
+export const trainsOf = (b: Building): number => (b.def.econ?.trains ?? 0) + (b.city?.moreTrains ?? 0);
+
+/** Why this station, dock or airport can't get another train, barge or plane (null: it can). */
+export function trainProblem(world: World, player: number, b: Building): string | null {
+  const t = TRAINS[b.type];
+  if (b.owner !== player || !b.city || !t) return 'It has no trains of its own';
+  if (!b.complete) return 'Not built yet';
+  if ((b.city.moreTrains ?? 0) >= t.most) return `No room for more than ${t.most} extra`;
+  if (world.city!.players[player]!.credits < t.price) return 'Not enough credits';
+  return null;
+}
+
+export function buyTrain(world: World, player: number, b: Building): string | null {
+  const why = trainProblem(world, player, b);
+  if (why) return why;
+  const pc = world.city!.players[player]!;
+  const { price } = TRAINS[b.type]!;
+  pc.credits -= price;
+  pc.year.construction += price;
+  b.city!.moreTrains = (b.city!.moreTrains ?? 0) + 1;
+  return null;
+}
+
+export function sellTrain(player: number, b: Building): void {
+  if (b.owner === player && b.city?.moreTrains) b.city.moreTrains--;
+}
+
+/** What the extra vehicles of a building cost a year. */
+export const fleetUpkeep = (b: Building): number => (b.city?.moreTrucks ?? 0) * TRUCKS.upkeep + (b.city?.moreTrains ?? 0) * (TRAINS[b.type]?.upkeep ?? 0);
 
 /** Total units a minute moved for a player into or out of a building, per good. */
 export function hauled(world: World, id: number, side: 'from' | 'to'): Partial<Record<GoodId, number>> {
